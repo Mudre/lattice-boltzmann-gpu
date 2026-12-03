@@ -1,0 +1,74 @@
+cmake_minimum_required(VERSION 3.24)
+
+project(lattice-boltzmann-gpu
+    VERSION 0.1.0
+    DESCRIPTION "D2Q9 lattice Boltzmann solver for CPUs and GPUs"
+    LANGUAGES CXX)
+
+# --- C++ standard -------------------------------------------------------------
+# Require real C++17 (no GNU extensions) so the code behaves the same
+# with g++, clang++, nvcc and nvc++.
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+# --- Default build type -------------------------------------------------------
+# Without a build type CMake compiles with no optimization at all, which would
+# make every benchmark meaningless. Release uses "-O3 -DNDEBUG" for GCC/Clang.
+# (Multi-config generators like Xcode choose the type at build time instead.)
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    message(STATUS "No build type given, using Release")
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+endif()
+
+# --- Optional CUDA ------------------------------------------------------------
+# check_language only *looks* for a CUDA compiler; it does not fail if none is
+# found. That keeps the Mac build working, while Colab/Kaggle get CUDA.
+include(CheckLanguage)
+check_language(CUDA)
+if(CMAKE_CUDA_COMPILER)
+    # Target GPU is a T4 (compute capability 7.5) unless the user chooses another.
+    if(NOT DEFINED CMAKE_CUDA_ARCHITECTURES)
+        set(CMAKE_CUDA_ARCHITECTURES 75)
+    endif()
+    enable_language(CUDA)
+    set(CMAKE_CUDA_STANDARD 17)
+    set(CMAKE_CUDA_STANDARD_REQUIRED ON)
+    message(STATUS "CUDA enabled: ${CMAKE_CUDA_COMPILER}")
+else()
+    message(STATUS "No CUDA compiler found: building CPU-only")
+endif()
+
+# --- Library lbm --------------------------------------------------------------
+# All solver code will live in this library, so the programs and the tests
+# use exactly the same code.
+add_library(lbm src/lbm.cpp)
+target_include_directories(lbm PUBLIC ${PROJECT_SOURCE_DIR}/include)
+# The version is defined once, in project() above, and passed into the code.
+target_compile_definitions(lbm PRIVATE LBM_VERSION="${PROJECT_VERSION}")
+
+# --- Program info -------------------------------------------------------------
+add_executable(info apps/info.cpp)
+target_link_libraries(info PRIVATE lbm)
+target_compile_definitions(info PRIVATE
+    LBM_PROJECT_NAME="${PROJECT_NAME}"
+    LBM_CXX_COMPILER="${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}")
+
+# --- Tests with GoogleTest ----------------------------------------------------
+# FetchContent downloads GoogleTest at configure time, so nothing has to be
+# installed on the Mac, in Colab or on Kaggle.
+include(FetchContent)
+FetchContent_Declare(googletest
+    GIT_REPOSITORY https://github.com/google/googletest.git
+    GIT_TAG        v1.17.0
+    GIT_SHALLOW    TRUE)
+set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
+FetchContent_MakeAvailable(googletest)
+
+enable_testing()
+add_executable(lbm_tests tests/test_placeholder.cpp)
+target_link_libraries(lbm_tests PRIVATE lbm GTest::gtest_main)
+
+# Registers every TEST() with CTest, so "ctest" runs and lists them one by one.
+include(GoogleTest)
+gtest_discover_tests(lbm_tests)
