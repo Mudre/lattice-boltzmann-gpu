@@ -72,5 +72,6 @@ Testing/
 
 #claude
 CLAUDE.md
-.claude
+.claude/
+build*/
 
