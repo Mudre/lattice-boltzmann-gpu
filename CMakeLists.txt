@@ -58,6 +58,9 @@ target_compile_definitions(info PRIVATE
 if(CMAKE_CUDA_COMPILER)
     add_executable(hello apps/hello.cu)
     target_include_directories(hello PRIVATE ${PROJECT_SOURCE_DIR}/include)
+
+    add_executable(bandwidth apps/bandwidth.cu)
+    target_include_directories(bandwidth PRIVATE ${PROJECT_SOURCE_DIR}/include)
 endif()
 
 # --- Tests with GoogleTest ----------------------------------------------------
