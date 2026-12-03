@@ -54,6 +54,12 @@ target_compile_definitions(info PRIVATE
     LBM_PROJECT_NAME="${PROJECT_NAME}"
     LBM_CXX_COMPILER="${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}")
 
+# --- CUDA programs (only when a CUDA compiler was found) ----------------------
+if(CMAKE_CUDA_COMPILER)
+    add_executable(hello apps/hello.cu)
+    target_include_directories(hello PRIVATE ${PROJECT_SOURCE_DIR}/include)
+endif()
+
 # --- Tests with GoogleTest ----------------------------------------------------
 # FetchContent downloads GoogleTest at configure time, so nothing has to be
 # installed on the Mac, in Colab or on Kaggle.
