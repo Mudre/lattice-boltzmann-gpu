@@ -16,7 +16,7 @@ void init_equilibrium(Grid& grid, double rho, double ux, double uy) {
     }
 }
 
-void collide(Grid& grid, double tau) {
+void collide(Grid& grid, double tau, double fx, double fy) {
     for (int y = 0; y < grid.ny; ++y) {
         for (int x = 0; x < grid.nx; ++x) {
             // Copy the 9 values of this cell into a small local array,
@@ -25,7 +25,7 @@ void collide(Grid& grid, double tau) {
             for (int i = 0; i < Q; ++i) {
                 f_cell[i] = grid.f[idx(i, x, y, grid.nx, grid.ny)];
             }
-            collide_cell(f_cell, tau);
+            collide_cell(f_cell, tau, fx, fy);
             for (int i = 0; i < Q; ++i) {
                 grid.f[idx(i, x, y, grid.nx, grid.ny)] = f_cell[i];
             }
@@ -33,11 +33,11 @@ void collide(Grid& grid, double tau) {
     }
 }
 
-void stream(Grid& grid) {
+void stream(Grid& grid, bool walls) {
     for (int y = 0; y < grid.ny; ++y) {
         for (int x = 0; x < grid.nx; ++x) {
             double f_cell[Q];
-            pull_cell(grid.f.data(), x, y, grid.nx, grid.ny, f_cell);
+            pull_cell(grid.f.data(), x, y, grid.nx, grid.ny, walls, f_cell);
             for (int i = 0; i < Q; ++i) {
                 grid.f_new[idx(i, x, y, grid.nx, grid.ny)] = f_cell[i];
             }
