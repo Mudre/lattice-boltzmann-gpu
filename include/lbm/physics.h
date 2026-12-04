@@ -26,28 +26,48 @@ struct Moments {
 
 // Computes density and velocity from the 9 values f[0..8] of one cell:
 //   rho = sum_i f_i
-//   u   = (sum_i f_i c_i) / rho
+//   u   = (sum_i f_i c_i + F/2) / rho
+// (fx, fy) is a body force density F (force per volume). The F/2 term is part
+// of Guo's forcing scheme: it makes u the velocity in the middle of the time
+// step, which keeps the scheme second-order accurate. Without a force,
+// fx = fy = 0 and this is the plain momentum divided by rho.
 // f points to Q values that belong to the same cell (copied there before,
 // so this works the same for the SoA and the AoS layout).
-LBM_HD inline Moments moments(const double* f) {
+LBM_HD inline Moments moments(const double* f, double fx = 0.0, double fy = 0.0) {
     double rho = 0.0;
-    double jx = 0.0;  // momentum rho*ux
-    double jy = 0.0;  // momentum rho*uy
+    double jx = 0.0;  // momentum rho*ux (without the force term)
+    double jy = 0.0;  // momentum rho*uy (without the force term)
     for (int i = 0; i < Q; ++i) {
         rho += f[i];
         jx += f[i] * cx(i);
         jy += f[i] * cy(i);
     }
-    return {rho, jx / rho, jy / rho};
+    return {rho, (jx + 0.5 * fx) / rho, (jy + 0.5 * fy) / rho};
+}
+
+// Guo forcing term of direction i (Krueger et al., The Lattice Boltzmann
+// Method, chapter 6), written out for cs^2 = 1/3:
+//   S_i = w_i * ( 3 (c_i - u).F + 9 (c_i.u)(c_i.F) )
+// It adds the momentum F per time step and adds no mass (sum_i S_i = 0).
+LBM_HD inline double guo_source(int i, double ux, double uy, double fx, double fy) {
+    double cF = cx(i) * fx + cy(i) * fy;  // c_i . F
+    double uF = ux * fx + uy * fy;        // u . F
+    double cu = cx(i) * ux + cy(i) * uy;  // c_i . u
+    return w(i) * (3.0 * (cF - uF) + 9.0 * cu * cF);
 }
 
 // BGK collision of one cell, in place: every value relaxes a fraction 1/tau
 // of the way towards its equilibrium. tau sets the viscosity of the fluid
 // (nu = (tau - 0.5) / 3) and must be larger than 0.5.
-LBM_HD inline void collide_cell(double* f, double tau) {
-    Moments m = moments(f);
+// With a body force (fx, fy), Guo's source term is added with the factor
+// (1 - 1/(2 tau)), and u in the equilibrium includes the F/2 shift.
+LBM_HD inline void collide_cell(double* f, double tau, double fx = 0.0, double fy = 0.0) {
+    Moments m = moments(f, fx, fy);
+    double source_factor = 1.0 - 0.5 / tau;
     for (int i = 0; i < Q; ++i) {
-        f[i] -= (f[i] - equilibrium(i, m.rho, m.ux, m.uy)) / tau;
+        double feq = equilibrium(i, m.rho, m.ux, m.uy);
+        f[i] += -(f[i] - feq) / tau
+              + source_factor * guo_source(i, m.ux, m.uy, fx, fy);
     }
 }
 
@@ -60,15 +80,27 @@ LBM_HD inline int wrap(int a, int n) {
     return a;
 }
 
-// Pull streaming for cell (x, y), periodic in x and y:
+// Pull streaming for cell (x, y):
 //   f_cell[i] = f(i, x - cx[i], y - cy[i])
 // The value moving in direction i arrives from the neighbour behind it.
+// x is always periodic. y is periodic when walls == false.
+// When walls == true there is a wall half a cell below row 0 and half a cell
+// above row ny-1 (halfway bounce-back): if the neighbour would lie outside
+// the channel, the value that this cell sent towards the wall in the
+// opposite direction comes back reversed:
+//   f_cell[i] = f(opposite[i], x, y)
 // f is the whole grid array (read only); f_cell receives the 9 values.
-LBM_HD inline void pull_cell(const double* f, int x, int y, int nx, int ny, double* f_cell) {
+LBM_HD inline void pull_cell(const double* f, int x, int y, int nx, int ny, bool walls,
+                             double* f_cell) {
     for (int i = 0; i < Q; ++i) {
         int x_from = wrap(x - cx(i), nx);
-        int y_from = wrap(y - cy(i), ny);
-        f_cell[i] = f[idx(i, x_from, y_from, nx, ny)];
+        int y_from = y - cy(i);
+        bool from_wall = walls && (y_from < 0 || y_from >= ny);
+        if (from_wall) {
+            f_cell[i] = f[idx(opposite(i), x, y, nx, ny)];
+        } else {
+            f_cell[i] = f[idx(i, x_from, wrap(y_from, ny), nx, ny)];
+        }
     }
 }
 

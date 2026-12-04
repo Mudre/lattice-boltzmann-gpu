@@ -44,7 +44,8 @@ endif()
 # use exactly the same code.
 add_library(lbm
     src/lbm.cpp
-    src/cpu_solver.cpp)
+    src/cpu_solver.cpp
+    src/poiseuille.cpp)
 target_include_directories(lbm PUBLIC ${PROJECT_SOURCE_DIR}/include)
 # The version is defined once, in project() above, and passed into the code.
 target_compile_definitions(lbm PRIVATE LBM_VERSION="${PROJECT_VERSION}")
@@ -62,6 +63,10 @@ target_link_libraries(info PRIVATE lbm)
 target_compile_definitions(info PRIVATE
     LBM_PROJECT_NAME="${PROJECT_NAME}"
     LBM_CXX_COMPILER="${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}")
+
+# --- Program poiseuille: channel flow against the exact solution ---------------
+add_executable(poiseuille apps/poiseuille.cpp)
+target_link_libraries(poiseuille PRIVATE lbm)
 
 # --- CUDA programs (only when a CUDA compiler was found) ----------------------
 if(CMAKE_CUDA_COMPILER)
@@ -88,7 +93,8 @@ add_executable(lbm_tests
     tests/test_placeholder.cpp
     tests/test_lattice.cpp
     tests/test_physics.cpp
-    tests/test_cpu_solver.cpp)
+    tests/test_cpu_solver.cpp
+    tests/test_poiseuille.cpp)
 target_link_libraries(lbm_tests PRIVATE lbm GTest::gtest_main)
 
 # Registers every TEST() with CTest, so "ctest" runs and lists them one by one.
