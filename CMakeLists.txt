@@ -84,7 +84,8 @@ FetchContent_MakeAvailable(googletest)
 enable_testing()
 add_executable(lbm_tests
     tests/test_placeholder.cpp
-    tests/test_lattice.cpp)
+    tests/test_lattice.cpp
+    tests/test_physics.cpp)
 target_link_libraries(lbm_tests PRIVATE lbm GTest::gtest_main)
 
 # Registers every TEST() with CTest, so "ctest" runs and lists them one by one.
