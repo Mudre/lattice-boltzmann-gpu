@@ -47,6 +47,13 @@ target_include_directories(lbm PUBLIC ${PROJECT_SOURCE_DIR}/include)
 # The version is defined once, in project() above, and passed into the code.
 target_compile_definitions(lbm PRIVATE LBM_VERSION="${PROJECT_VERSION}")
 
+# Memory layout of the distributions. PUBLIC: every target that links lbm
+# sees the same LBM_AOS setting, so idx() means the same everywhere.
+option(LBM_AOS "Use the array-of-structures layout instead of structure of arrays" OFF)
+if(LBM_AOS)
+    target_compile_definitions(lbm PUBLIC LBM_AOS)
+endif()
+
 # --- Program info -------------------------------------------------------------
 add_executable(info apps/info.cpp)
 target_link_libraries(info PRIVATE lbm)
@@ -75,7 +82,9 @@ set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(googletest)
 
 enable_testing()
-add_executable(lbm_tests tests/test_placeholder.cpp)
+add_executable(lbm_tests
+    tests/test_placeholder.cpp
+    tests/test_lattice.cpp)
 target_link_libraries(lbm_tests PRIVATE lbm GTest::gtest_main)
 
 # Registers every TEST() with CTest, so "ctest" runs and lists them one by one.
