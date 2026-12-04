@@ -1,0 +1,5 @@
+device,method,threads,bytes,gbps_best
+Apple M1,stream_triad,1,480000000,58.0
+Apple M1,stream_triad,2,480000000,56.2
+Apple M1,stream_triad,4,480000000,49.3
+Apple M1,stream_triad,8,480000000,46.5

@@ -57,6 +57,18 @@ if(LBM_AOS)
     target_compile_definitions(lbm PUBLIC LBM_AOS)
 endif()
 
+# --- OpenMP (optional) --------------------------------------------------------
+# Homebrew g++ brings OpenMP; Apple clang does not. Without OpenMP the
+# #pragma omp lines are simply ignored and everything runs on one thread.
+# PUBLIC: programs that link lbm also get the OpenMP flags and runtime.
+find_package(OpenMP)
+if(OpenMP_CXX_FOUND)
+    target_link_libraries(lbm PUBLIC OpenMP::OpenMP_CXX)
+    message(STATUS "OpenMP enabled")
+else()
+    message(STATUS "OpenMP not found: CPU code runs on one thread")
+endif()
+
 # --- Program info -------------------------------------------------------------
 add_executable(info apps/info.cpp)
 target_link_libraries(info PRIVATE lbm)
@@ -67,6 +79,16 @@ target_compile_definitions(info PRIVATE
 # --- Program poiseuille: channel flow against the exact solution ---------------
 add_executable(poiseuille apps/poiseuille.cpp)
 target_link_libraries(poiseuille PRIVATE lbm)
+
+# --- CPU benchmarks: solver speed (MLUPS) and memory bandwidth (STREAM) -------
+add_executable(benchmark_cpu apps/benchmark_cpu.cpp)
+target_link_libraries(benchmark_cpu PRIVATE lbm)
+
+add_executable(stream apps/stream.cpp)
+target_include_directories(stream PRIVATE ${PROJECT_SOURCE_DIR}/include)
+if(OpenMP_CXX_FOUND)
+    target_link_libraries(stream PRIVATE OpenMP::OpenMP_CXX)
+endif()
 
 # --- CUDA programs (only when a CUDA compiler was found) ----------------------
 if(CMAKE_CUDA_COMPILER)
