@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <utility>
+#include <vector>
 
 #include "lbm/cuda_check.h"
 #include "lbm/physics.h"
@@ -71,6 +72,51 @@ __global__ void stream_kernel(const double* f, double* f_new, int nx, int ny, bo
     }
 }
 
+// Threads per block for the reduction. Must be a power of two, so the
+// tree in stage 2 can halve the number of active threads down to 1.
+constexpr int reduction_threads = 256;
+
+// Adds up all `count` values of f into *result (which must start at 0).
+__global__ void total_mass_kernel(const double* f, std::size_t count, double* result) {
+    // Stage 1: each thread sums many values in a grid-stride loop.
+    // There are far fewer threads than values, so every thread starts at
+    // its global index and jumps by the total number of threads. The
+    // running sum stays in a register, which is fast. Neighbouring
+    // threads read neighbouring addresses, so the reads are coalesced.
+    double sum = 0.0;
+    std::size_t stride = static_cast<std::size_t>(blockDim.x) * gridDim.x;
+    for (std::size_t k = static_cast<std::size_t>(blockIdx.x) * blockDim.x + threadIdx.x;
+         k < count; k += stride) {
+        sum += f[k];
+    }
+
+    // Stage 2: tree reduction inside the block in shared memory.
+    // Shared memory is a small, fast memory that all threads of one block
+    // can see. Each thread puts its sum there; then in every round the
+    // first half of the threads adds the value of the second half:
+    // 256 -> 128 -> 64 -> ... -> 1 partial sums.
+    // __syncthreads() waits until every thread of the block has arrived,
+    // so nobody reads a value before it has been written. It must be
+    // reached by all threads, therefore it stands outside the if.
+    __shared__ double partial[reduction_threads];
+    partial[threadIdx.x] = sum;
+    __syncthreads();
+    for (int half = blockDim.x / 2; half > 0; half /= 2) {
+        if (static_cast<int>(threadIdx.x) < half) {
+            partial[threadIdx.x] += partial[threadIdx.x + half];
+        }
+        __syncthreads();
+    }
+
+    // Stage 3: thread 0 adds the block sum to the one result.
+    // Many blocks do this at about the same time. atomicAdd makes each
+    // addition indivisible (read, add, write in one go), so no block can
+    // overwrite the sum of another block.
+    if (threadIdx.x == 0) {
+        atomicAdd(result, partial[0]);
+    }
+}
+
 }  // namespace
 
 GpuSolver::GpuSolver(const Grid& grid, int threads_per_block)
@@ -101,6 +147,27 @@ void GpuSolver::stream(bool walls) {
 
 void GpuSolver::download(Grid& grid) const {
     f_.download(grid.f);
+}
+
+double gpu_total_mass(const GpuSolver& gpu) {
+    // Enough blocks to fill every SM: 4 blocks of 256 threads = 1024
+    // threads, the most one SM of a T4 can hold. More blocks would only
+    // mean more atomicAdd calls at the end.
+    int sm_count = 0;
+    CUDA_CHECK(cudaDeviceGetAttribute(&sm_count, cudaDevAttrMultiProcessorCount, 0));
+    const int blocks = sm_count * 4;
+
+    // The result starts at 0; every block adds its sum to it.
+    DeviceBuffer<double> result(1);
+    result.upload(std::vector<double>{0.0});
+
+    total_mass_kernel<<<blocks, reduction_threads>>>(gpu.data(), gpu.size(), result.data());
+    CUDA_CHECK(cudaGetLastError());
+
+    // download waits until the kernel is done (cudaMemcpy runs after it).
+    std::vector<double> host(1);
+    result.download(host);
+    return host[0];
 }
 
 }  // namespace lbm

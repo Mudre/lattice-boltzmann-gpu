@@ -12,3 +12,14 @@ The Poiseuille run gives the same step count and the same error as the CPU run
 on the Apple M1 (`poiseuille_convergence.csv`, ny = 32): the GPU solver computes
 the same physics until the steady state.
 Numbers in `poiseuille_gpu_tesla_t4.csv`.
+
+# Total mass reduction on the GPU (Step 11)
+
+Device: Tesla T4 on Kaggle.
+
+| Check | Result |
+|---|---|
+| `GpuSolver.TotalMassMatchesCpu` (GPU reduction vs CPU loop, 300 x 200 grid, limit relative 1e-10) | passed |
+| `GpuSolver.MassIsConservedOver1000Steps` (1000 GPU steps with walls and force, limit relative 1e-12) | passed |
+| `compute-sanitizer --tool racecheck` on the mass tests | `0 hazards displayed (0 errors, 0 warnings)` |
+| `compute-sanitizer --tool memcheck` on all GPU tests | `ERROR SUMMARY: 0 errors` |
