@@ -1,0 +1,2 @@
+device,platform,ny,steps,l2_error
+Tesla T4,Kaggle,32,18377,6.953687e-04

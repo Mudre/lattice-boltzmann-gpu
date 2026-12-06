@@ -1,0 +1,44 @@
+#include "lbm/poiseuille_gpu.h"
+
+#include "lbm/cpu_solver.h"
+#include "lbm/gpu_solver.h"
+
+namespace lbm {
+
+// Same loop as run_poiseuille on the CPU; only the time step runs on the GPU.
+// After every step the state is downloaded for the convergence check. For
+// this tiny channel (4 x ny cells) that copy is small.
+PoiseuilleResult run_poiseuille_gpu(int ny) {
+    const ChannelParams p = channel_params(ny);
+
+    Grid grid(p.nx, p.ny);
+    init_equilibrium(grid, 1.0, 0.0, 0.0);  // fluid at rest, set up on the CPU
+    GpuSolver gpu(grid);                     // ... and uploaded to the GPU
+
+    PoiseuilleResult result;
+    result.ny = ny;
+    result.steps = 0;
+    result.converged = false;
+
+    std::vector<double> u = velocity_profile(grid, p.force);
+    while (result.steps < p.max_steps) {
+        gpu.collide(p.tau, p.force, 0.0);
+        gpu.stream(true);
+        gpu.download(grid);
+        ++result.steps;
+
+        std::vector<double> u_next = velocity_profile(grid, p.force);
+        double change = max_change(u_next, u);
+        u = u_next;
+        if (change < p.tolerance) {
+            result.converged = true;
+            break;
+        }
+    }
+
+    result.u_numerical = u;
+    compare_with_exact(result, p);
+    return result;
+}
+
+}  // namespace lbm

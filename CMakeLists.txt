@@ -97,6 +97,19 @@ if(CMAKE_CUDA_COMPILER)
 
     add_executable(bandwidth apps/bandwidth.cu)
     target_include_directories(bandwidth PRIVATE ${PROJECT_SOURCE_DIR}/include)
+
+    # GPU solver library. Only the kernels are CUDA (.cu, compiled by nvcc);
+    # poiseuille_gpu.cpp is plain C++ (compiled by g++). It includes
+    # cuda_runtime.h, which comes with CUDA::cudart_static from the toolkit.
+    # PUBLIC lbm: same include folder and same LBM_AOS setting as the CPU code.
+    find_package(CUDAToolkit REQUIRED)
+    add_library(lbm_gpu
+        src/gpu_solver.cu
+        src/poiseuille_gpu.cpp)
+    target_link_libraries(lbm_gpu PUBLIC lbm CUDA::cudart_static)
+
+    add_executable(poiseuille_gpu apps/poiseuille_gpu.cpp)
+    target_link_libraries(poiseuille_gpu PRIVATE lbm_gpu)
 endif()
 
 # --- Tests with GoogleTest ----------------------------------------------------
@@ -122,3 +135,10 @@ target_link_libraries(lbm_tests PRIVATE lbm GTest::gtest_main)
 # Registers every TEST() with CTest, so "ctest" runs and lists them one by one.
 include(GoogleTest)
 gtest_discover_tests(lbm_tests)
+
+# GPU tests: a separate program, so the CPU tests never need CUDA.
+if(CMAKE_CUDA_COMPILER)
+    add_executable(lbm_gpu_tests tests/test_gpu_solver.cpp)
+    target_link_libraries(lbm_gpu_tests PRIVATE lbm_gpu GTest::gtest_main)
+    gtest_discover_tests(lbm_gpu_tests)
+endif()
