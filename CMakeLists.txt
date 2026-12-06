@@ -110,6 +110,10 @@ if(CMAKE_CUDA_COMPILER)
 
     add_executable(poiseuille_gpu apps/poiseuille_gpu.cpp)
     target_link_libraries(poiseuille_gpu PRIVATE lbm_gpu)
+
+    # GPU solver speed (MLUPS) for several channel sizes and block sizes.
+    add_executable(benchmark_gpu apps/benchmark_gpu.cu)
+    target_link_libraries(benchmark_gpu PRIVATE lbm_gpu)
 endif()
 
 # --- Tests with GoogleTest ----------------------------------------------------

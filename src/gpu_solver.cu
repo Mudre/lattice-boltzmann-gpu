@@ -1,5 +1,7 @@
 #include "lbm/gpu_solver.h"
 
+#include <cstdio>
+#include <cstdlib>
 #include <utility>
 
 #include "lbm/cuda_check.h"
@@ -9,15 +11,32 @@ namespace lbm {
 
 namespace {
 
-// 2D thread blocks: 32 threads along x (one warp per row piece, so
-// neighbouring threads touch neighbouring memory in the SoA layout)
-// and 8 rows along y.
-const dim3 block_size(32, 8);
+// 2D thread blocks: always 32 threads along x (one warp per row piece, so
+// neighbouring threads touch neighbouring memory in the SoA layout);
+// only the number of rows along y changes with the block size.
+const int block_width = 32;
 
-dim3 grid_size(int nx, int ny) {
+dim3 block_size(int block_rows) {
+    return dim3(block_width, block_rows);
+}
+
+dim3 grid_size(int nx, int ny, dim3 block) {
     // Round up, so the last partial block still covers the edge cells.
-    return dim3((nx + block_size.x - 1) / block_size.x,
-                (ny + block_size.y - 1) / block_size.y);
+    return dim3((nx + block.x - 1) / block.x,
+                (ny + block.y - 1) / block.y);
+}
+
+// Turns threads per block into rows per block. Stops the program for a
+// number the blocks cannot have: the hardware allows at most 1024 threads
+// per block, and full warps need a multiple of 32.
+int rows_per_block(int threads_per_block) {
+    if (threads_per_block < block_width || threads_per_block > 1024 ||
+        threads_per_block % block_width != 0) {
+        std::fprintf(stderr, "threads per block must be a multiple of 32 from 32 to 1024, got %d\n",
+                     threads_per_block);
+        std::exit(EXIT_FAILURE);
+    }
+    return threads_per_block / block_width;
 }
 
 // One thread per cell: load its 9 values, collide, write them back.
@@ -54,18 +73,24 @@ __global__ void stream_kernel(const double* f, double* f_new, int nx, int ny, bo
 
 }  // namespace
 
-GpuSolver::GpuSolver(const Grid& grid)
-    : nx_(grid.nx), ny_(grid.ny), f_(grid.f.size()), f_new_(grid.f.size()) {
+GpuSolver::GpuSolver(const Grid& grid, int threads_per_block)
+    : nx_(grid.nx),
+      ny_(grid.ny),
+      block_rows_(rows_per_block(threads_per_block)),
+      f_(grid.f.size()),
+      f_new_(grid.f.size()) {
     f_.upload(grid.f);
 }
 
 void GpuSolver::collide(double tau, double fx, double fy) {
-    collide_kernel<<<grid_size(nx_, ny_), block_size>>>(f_.data(), nx_, ny_, tau, fx, fy);
+    const dim3 block = block_size(block_rows_);
+    collide_kernel<<<grid_size(nx_, ny_, block), block>>>(f_.data(), nx_, ny_, tau, fx, fy);
     CUDA_CHECK(cudaGetLastError());
 }
 
 void GpuSolver::stream(bool walls) {
-    stream_kernel<<<grid_size(nx_, ny_), block_size>>>(f_.data(), f_new_.data(), nx_, ny_, walls);
+    const dim3 block = block_size(block_rows_);
+    stream_kernel<<<grid_size(nx_, ny_, block), block>>>(f_.data(), f_new_.data(), nx_, ny_, walls);
     CUDA_CHECK(cudaGetLastError());
     // f_new_ is now the current state. std::swap moves the two buffers,
     // which only exchanges their pointers; no GPU memory is copied.
