@@ -4,8 +4,9 @@
 //                      the achieved GB/s are given as a percentage of it
 //   threads_per_block  multiple of 32 from 32 to 1024 (default: lbm::default_threads_per_block)
 //   n ...              edge lengths of the square channel (default: 1024 2048 4096)
-// Prints summary lines starting with '#' per size, then a CSV header and
-// one CSV line per size.
+// Measures both variants (two_kernels and fused) for every size.
+// Prints summary lines starting with '#' per run, then a CSV header and
+// one CSV line per size and variant.
 
 #include <algorithm>
 #include <cstdio>
@@ -29,15 +30,30 @@ const int warmup_steps = 10;
 const int timed_steps = 200;
 const int repetitions = 5;  // CLAUDE.md: at least 5 repetitions
 
-// Bytes moved per cell and time step (a model, not a measurement):
-// collide reads 9 values and writes 9, stream reads 9 and writes 9,
-// each value is a double of 8 bytes: 2 x (9 + 9) x 8 = 288.
-const double bytes_per_cell_update = 2.0 * (9 + 9) * 8;
+// The two ways to do one time step, both measured for every size.
+// Bytes moved per cell and time step are a model, not a measurement;
+// each value is a double of 8 bytes:
+//   two_kernels: collide reads 9 and writes 9, stream reads 9 and
+//                writes 9: 2 x (9 + 9) x 8 = 288
+//   fused:       one kernel reads 9 and writes 9: (9 + 9) x 8 = 144
+struct Variant {
+    const char* name;
+    bool fused;
+    double bytes_per_cell_update;
+};
+const Variant variants[] = {
+    {"two_kernels", false, 2.0 * (9 + 9) * 8},
+    {"fused", true, (9 + 9) * 8.0},
+};
 
-// One time step on the GPU, the same order as on the CPU.
-void time_step(lbm::GpuSolver& gpu, double force) {
-    gpu.collide(tau, force, 0.0);
-    gpu.stream(true);
+// One time step on the GPU in the chosen variant.
+void time_step(lbm::GpuSolver& gpu, double force, bool fused) {
+    if (fused) {
+        gpu.fused_step(tau, force, 0.0, true);
+    } else {
+        gpu.collide(tau, force, 0.0);
+        gpu.stream(true);
+    }
 }
 
 double median(std::vector<double> values) {
@@ -60,7 +76,7 @@ lbm::GpuSolver make_solver(int n, int threads_per_block) {
 }
 
 // MLUPS of every repetition for an n x n channel.
-std::vector<double> measure(int n, int threads_per_block) {
+std::vector<double> measure(int n, int threads_per_block, bool fused) {
     const double nu = (tau - 0.5) / 3.0;
     const double force = 8.0 * nu * u_max / (static_cast<double>(n) * n);
 
@@ -69,7 +85,7 @@ std::vector<double> measure(int n, int threads_per_block) {
     // Warm-up: the first kernel launches load the code onto the GPU and
     // are slower; they are not part of the measurement.
     for (int t = 0; t < warmup_steps; ++t) {
-        time_step(gpu, force);
+        time_step(gpu, force, fused);
     }
     CUDA_CHECK(cudaDeviceSynchronize());
 
@@ -83,7 +99,7 @@ std::vector<double> measure(int n, int threads_per_block) {
     for (int r = 0; r < repetitions; ++r) {
         CUDA_CHECK(cudaEventRecord(start));
         for (int t = 0; t < timed_steps; ++t) {
-            time_step(gpu, force);
+            time_step(gpu, force, fused);
         }
         CUDA_CHECK(cudaEventRecord(stop));
         CUDA_CHECK(cudaEventSynchronize(stop));  // wait until all steps are done
@@ -130,35 +146,35 @@ int main(int argc, char** argv) {
 #else
     const char* layout = "soa";
 #endif
-    // Both kernels (collide, then stream) run one after the other.
-    const char* variant = "two_kernels";
-
     cudaDeviceProp prop;
     CUDA_CHECK(cudaGetDeviceProperties(&prop, 0));
     const std::string gpu_name = prop.name;
 
     std::vector<std::string> csv_lines;
     for (int n : sizes) {
-        std::vector<double> mlups = measure(n, threads_per_block);
-        const double mlups_median = median(mlups);
-        const double mlups_min = *std::min_element(mlups.begin(), mlups.end());
-        const double mlups_max = *std::max_element(mlups.begin(), mlups.end());
-        // MLUPS x bytes = million bytes per second; / 1000 gives GB/s.
-        const double gbps = mlups_median * bytes_per_cell_update / 1000.0;
-        const double percent = 100.0 * gbps / bandwidth_gbps;
+        for (const Variant& variant : variants) {
+            std::vector<double> mlups = measure(n, threads_per_block, variant.fused);
+            const double mlups_median = median(mlups);
+            const double mlups_min = *std::min_element(mlups.begin(), mlups.end());
+            const double mlups_max = *std::max_element(mlups.begin(), mlups.end());
+            // MLUPS x bytes = million bytes per second; / 1000 gives GB/s.
+            const double gbps = mlups_median * variant.bytes_per_cell_update / 1000.0;
+            const double percent = 100.0 * gbps / bandwidth_gbps;
 
-        std::printf("# %s, %s, %s, %d x %d, block %d (32 x %d), %d warm-up + %d x %d timed steps\n",
-                    gpu_name.c_str(), variant, layout, n, n, threads_per_block,
-                    threads_per_block / 32, warmup_steps, repetitions, timed_steps);
-        std::printf("# MLUPS median %.1f  min %.1f  max %.1f\n", mlups_median, mlups_min, mlups_max);
-        std::printf("# bytes per cell update %.0f (model), achieved %.1f GB/s = %.1f %% of %.1f GB/s\n",
-                    bytes_per_cell_update, gbps, percent, bandwidth_gbps);
+            std::printf("# %s, %s, %s, %d x %d, block %d (32 x %d), %d warm-up + %d x %d timed steps\n",
+                        gpu_name.c_str(), variant.name, layout, n, n, threads_per_block,
+                        threads_per_block / 32, warmup_steps, repetitions, timed_steps);
+            std::printf("# MLUPS median %.1f  min %.1f  max %.1f\n", mlups_median, mlups_min,
+                        mlups_max);
+            std::printf("# bytes per cell update %.0f (model), achieved %.1f GB/s = %.1f %% of %.1f GB/s\n",
+                        variant.bytes_per_cell_update, gbps, percent, bandwidth_gbps);
 
-        char line[256];
-        std::snprintf(line, sizeof(line), "%s,%s,%s,%d,%d,%.1f,%.1f,%.1f,%.1f,%.1f",
-                      gpu_name.c_str(), variant, layout, n, threads_per_block, mlups_median,
-                      mlups_min, mlups_max, gbps, percent);
-        csv_lines.push_back(line);
+            char line[256];
+            std::snprintf(line, sizeof(line), "%s,%s,%s,%d,%d,%.1f,%.1f,%.1f,%.1f,%.1f",
+                          gpu_name.c_str(), variant.name, layout, n, threads_per_block,
+                          mlups_median, mlups_min, mlups_max, gbps, percent);
+            csv_lines.push_back(line);
+        }
     }
 
     std::printf("gpu,variant,layout,n,block,mlups_median,mlups_min,mlups_max,gbps,percent\n");

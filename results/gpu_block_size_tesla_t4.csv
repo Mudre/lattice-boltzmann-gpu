@@ -3,3 +3,11 @@ Tesla T4,Kaggle,two_kernels,soa,4096,64,326.6,322.4,328.9,94.1,41.0
 Tesla T4,Kaggle,two_kernels,soa,4096,128,318.3,311.3,322.9,91.7,39.9
 Tesla T4,Kaggle,two_kernels,soa,4096,256,319.4,315.6,323.8,92.0,40.1
 Tesla T4,Kaggle,two_kernels,soa,4096,512,318.2,316.3,318.8,91.6,39.9
+Tesla T4,Kaggle,two_kernels,soa,4096,64,324.1,320.1,328.9,93.3,40.7
+Tesla T4,Kaggle,fused,soa,4096,64,413.6,410.4,416.4,59.6,26.0
+Tesla T4,Kaggle,two_kernels,soa,4096,128,319.3,317.8,321.8,91.9,40.1
+Tesla T4,Kaggle,fused,soa,4096,128,417.2,415.5,417.8,60.1,26.2
+Tesla T4,Kaggle,two_kernels,soa,4096,256,319.6,318.4,321.1,92.0,40.1
+Tesla T4,Kaggle,fused,soa,4096,256,420.1,419.6,420.4,60.5,26.4
+Tesla T4,Kaggle,two_kernels,soa,4096,512,316.4,315.2,317.1,91.1,39.7
+Tesla T4,Kaggle,fused,soa,4096,512,406.2,405.7,406.6,58.5,25.5

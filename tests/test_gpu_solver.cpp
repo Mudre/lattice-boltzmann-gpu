@@ -9,6 +9,7 @@
 #include "lbm/cpu_solver.h"
 #include "lbm/gpu_solver.h"
 #include "lbm/poiseuille.h"
+#include "lbm/poiseuille_gpu.h"
 
 using namespace lbm;
 
@@ -44,6 +45,26 @@ TEST(GpuSolver, MatchesCpuChannelAfter2000Steps) {
         largest = std::max(largest, std::abs(cpu.f[k] - from_gpu.f[k]));
     }
     EXPECT_LT(largest, 1e-10);
+}
+
+// The fused kernel streams first and collides second. Started from fluid
+// at rest, it must reach the same steady channel profile as the CPU
+// (collide, then stream), with the velocity read before the collision
+// in both. Compared relative to the largest velocity.
+TEST(GpuSolver, FusedPoiseuilleMatchesCpu) {
+    const PoiseuilleResult cpu = run_poiseuille(32);
+    const PoiseuilleResult fused = run_poiseuille_gpu(32, true);
+    ASSERT_TRUE(cpu.converged);
+    ASSERT_TRUE(fused.converged);
+    ASSERT_EQ(cpu.u_numerical.size(), fused.u_numerical.size());
+
+    double u_largest = 0.0;
+    double diff_largest = 0.0;
+    for (std::size_t y = 0; y < cpu.u_numerical.size(); ++y) {
+        u_largest = std::max(u_largest, std::abs(cpu.u_numerical[y]));
+        diff_largest = std::max(diff_largest, std::abs(fused.u_numerical[y] - cpu.u_numerical[y]));
+    }
+    EXPECT_LT(diff_largest / u_largest, 1e-9);
 }
 
 // Sets every value to equilibrium times a small random factor, so the

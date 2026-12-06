@@ -72,6 +72,28 @@ __global__ void stream_kernel(const double* f, double* f_new, int nx, int ny, bo
     }
 }
 
+// One whole time step in one kernel, one thread per cell:
+// pull the 9 values from the neighbours in f (streaming), collide them in
+// registers, and write the 9 new values to f_new. Each value is read once
+// and written once per step (144 bytes per cell instead of 288 with two
+// kernels). f and f_new must be different buffers: neighbours still read
+// the old values of this cell from f.
+// Order per step: streaming first, then collision. The values left in
+// memory are therefore post-collision values.
+__global__ void fused_kernel(const double* f, double* f_new, int nx, int ny, bool walls,
+                             double tau, double fx, double fy) {
+    int x = blockIdx.x * blockDim.x + threadIdx.x;
+    int y = blockIdx.y * blockDim.y + threadIdx.y;
+    if (x < nx && y < ny) {
+        double f_cell[Q];
+        pull_cell(f, x, y, nx, ny, walls, f_cell);
+        collide_cell(f_cell, tau, fx, fy);
+        for (int i = 0; i < Q; ++i) {
+            f_new[idx(i, x, y, nx, ny)] = f_cell[i];
+        }
+    }
+}
+
 // Threads per block for the reduction. Must be a power of two, so the
 // tree in stage 2 can halve the number of active threads down to 1.
 constexpr int reduction_threads = 256;
@@ -147,6 +169,23 @@ void GpuSolver::stream(bool walls) {
 
 void GpuSolver::download(Grid& grid) const {
     f_.download(grid.f);
+}
+
+void GpuSolver::fused_step(double tau, double fx, double fy, bool walls) {
+    const dim3 block = block_size(block_rows_);
+    fused_kernel<<<grid_size(nx_, ny_, block), block>>>(f_.data(), f_new_.data(), nx_, ny_, walls,
+                                                        tau, fx, fy);
+    CUDA_CHECK(cudaGetLastError());
+    std::swap(f_, f_new_);  // the new values are the current state now
+}
+
+void GpuSolver::download_pre_collision(Grid& grid, bool walls) {
+    // f_new_ is free between two steps: the next step overwrites it
+    // completely. So streaming into it changes nothing for the solver.
+    const dim3 block = block_size(block_rows_);
+    stream_kernel<<<grid_size(nx_, ny_, block), block>>>(f_.data(), f_new_.data(), nx_, ny_, walls);
+    CUDA_CHECK(cudaGetLastError());
+    f_new_.download(grid.f);  // no swap: f_ stays the current state
 }
 
 double gpu_total_mass(const GpuSolver& gpu) {

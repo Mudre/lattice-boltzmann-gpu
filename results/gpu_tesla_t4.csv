@@ -11,3 +11,15 @@ Tesla T4,Kaggle,two_kernels,soa,4096,64,321.4,316.0,325.3,92.6,40.3
 Tesla T4,Kaggle,two_kernels,aos,1024,64,268.4,266.7,270.3,77.3,33.7
 Tesla T4,Kaggle,two_kernels,aos,2048,64,263.0,262.4,263.1,75.7,33.0
 Tesla T4,Kaggle,two_kernels,aos,4096,64,250.2,249.2,251.5,72.1,31.4
+Tesla T4,Kaggle,fused,soa,1024,64,422.3,418.5,424.3,60.8,26.5
+Tesla T4,Kaggle,fused,soa,2048,64,421.3,420.3,423.7,60.7,26.4
+Tesla T4,Kaggle,fused,soa,4096,64,413.6,409.4,417.3,59.6,25.9
+Tesla T4,Kaggle,two_kernels,soa,1024,64,331.1,278.4,333.0,95.4,41.6
+Tesla T4,Kaggle,two_kernels,soa,2048,64,328.8,328.0,331.9,94.7,41.3
+Tesla T4,Kaggle,two_kernels,soa,4096,64,323.5,319.2,326.9,93.2,40.6
+Tesla T4,Kaggle,two_kernels,aos,1024,64,280.8,256.6,281.3,80.9,35.2
+Tesla T4,Kaggle,fused,aos,1024,64,411.5,410.4,414.0,59.3,25.8
+Tesla T4,Kaggle,two_kernels,aos,2048,64,273.3,271.9,275.4,78.7,34.3
+Tesla T4,Kaggle,fused,aos,2048,64,392.8,391.9,394.0,56.6,24.6
+Tesla T4,Kaggle,two_kernels,aos,4096,64,253.8,251.1,257.1,73.1,31.9
+Tesla T4,Kaggle,fused,aos,4096,64,386.9,384.1,392.3,55.7,24.3

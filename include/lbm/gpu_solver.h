@@ -41,6 +41,18 @@ public:
     // Copies the current state into grid.f (grid must have the same size).
     void download(Grid& grid) const;
 
+    // One time step in a single kernel: streaming, then collision with
+    // Guo forcing (the reverse order of collide() + stream()). Afterwards
+    // the current state holds post-collision values.
+    void fused_step(double tau, double fx, double fy, bool walls);
+
+    // For the fused variant: streams the current (post-collision) state
+    // into the spare buffer and copies that into grid.f. These are the
+    // pre-collision values, the same point of the time step that
+    // collide() + stream() leave behind, so velocities can be compared.
+    // The current state itself does not change.
+    void download_pre_collision(Grid& grid, bool walls);
+
     // Read access to the current state on the GPU (a device pointer:
     // only kernels may read through it, not the CPU).
     const double* data() const { return f_.data(); }
