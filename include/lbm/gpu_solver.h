@@ -9,8 +9,10 @@ namespace lbm {
 // Block size sweep on a Tesla T4 (SoA, 4096 x 4096,
 // results/gpu_block_size_tesla_t4.csv): 64 was the fastest, about 2 %
 // ahead of 128, 256 and 512, which were nearly equal. The gain is small
-// (the ranges overlap), but we optimize, so 64 is the default. The first
-// SoA/AoS runs used 256; results/gpu_tesla_t4.csv holds both (column block).
+// (the ranges overlap), but we optimize, so 64 is the default.
+// results/gpu_tesla_t4.csv holds runs with 256 and 64 (column block):
+// SoA is 0.3-1.4 % faster with 64, but AoS is 4-5 % slower with 64 than
+// with 256. SoA is our main layout, so 64 stays the default.
 constexpr int default_threads_per_block = 64;
 
 // The LBM grid on the GPU with two buffers:
