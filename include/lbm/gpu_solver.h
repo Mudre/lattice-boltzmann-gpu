@@ -5,6 +5,16 @@
 
 namespace lbm {
 
+// Threads per block when the caller does not choose a number.
+// Block size sweep on a Tesla T4 (SoA, 4096 x 4096,
+// results/gpu_block_size_tesla_t4.csv): 64 was the fastest, about 2 %
+// ahead of 128, 256 and 512, which were nearly equal. The gain is small
+// (the ranges overlap), but we optimize, so 64 is the default.
+// results/gpu_tesla_t4.csv holds runs with 256 and 64 (column block):
+// SoA is 0.3-1.4 % faster with 64, but AoS is 4-5 % slower with 64 than
+// with 256. SoA is our main layout, so 64 stays the default.
+constexpr int default_threads_per_block = 64;
+
 // The LBM grid on the GPU with two buffers:
 //   f_     the current state,
 //   f_new_ where streaming writes the next state.
@@ -14,7 +24,10 @@ namespace lbm {
 class GpuSolver {
 public:
     // Allocates both buffers and uploads grid.f as the initial state.
-    explicit GpuSolver(const Grid& grid);
+    // threads_per_block: a multiple of 32 from 32 to 1024. Every block is
+    // 32 threads wide in x (one warp per row piece) and
+    // threads_per_block / 32 rows high in y.
+    explicit GpuSolver(const Grid& grid, int threads_per_block = default_threads_per_block);
 
     // BGK collision with Guo forcing in every cell (in place on f_).
     void collide(double tau, double fx, double fy);
@@ -29,6 +42,7 @@ public:
 private:
     int nx_;
     int ny_;
+    int block_rows_;  // rows per block in y (block_size = 32 x block_rows_)
     DeviceBuffer<double> f_;
     DeviceBuffer<double> f_new_;
 };
