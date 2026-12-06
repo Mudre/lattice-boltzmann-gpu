@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstddef>
+
 #include "lbm/device_buffer.h"
 #include "lbm/grid.h"
 
@@ -39,6 +41,11 @@ public:
     // Copies the current state into grid.f (grid must have the same size).
     void download(Grid& grid) const;
 
+    // Read access to the current state on the GPU (a device pointer:
+    // only kernels may read through it, not the CPU).
+    const double* data() const { return f_.data(); }
+    std::size_t size() const { return f_.size(); }
+
 private:
     int nx_;
     int ny_;
@@ -46,5 +53,10 @@ private:
     DeviceBuffer<double> f_;
     DeviceBuffer<double> f_new_;
 };
+
+// Sum of all distribution values of the current state (the total mass),
+// computed on the GPU as a reduction; only the final number is copied
+// back to the CPU. Same quantity as total_mass(grid) on the CPU.
+double gpu_total_mass(const GpuSolver& gpu);
 
 }  // namespace lbm
