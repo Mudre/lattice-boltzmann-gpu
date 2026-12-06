@@ -6,7 +6,12 @@
 namespace lbm {
 
 // Threads per block when the caller does not choose a number.
-constexpr int default_threads_per_block = 256;
+// Block size sweep on a Tesla T4 (SoA, 4096 x 4096,
+// results/gpu_block_size_tesla_t4.csv): 64 was the fastest, about 2 %
+// ahead of 128, 256 and 512, which were nearly equal. The gain is small
+// (the ranges overlap), but we optimize, so 64 is the default. The first
+// SoA/AoS runs used 256; results/gpu_tesla_t4.csv holds both (column block).
+constexpr int default_threads_per_block = 64;
 
 // The LBM grid on the GPU with two buffers:
 //   f_     the current state,
