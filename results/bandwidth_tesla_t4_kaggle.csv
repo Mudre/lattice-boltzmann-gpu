@@ -1,0 +1,4 @@
+gpu,method,bytes,gbps_best,gbps_median
+Tesla T4,copy_kernel,2147483648,230.3,229.9
+Tesla T4,cudaMemcpy_d2d,2147483648,241.0,231.5
+Tesla T4,copy_every_second,1073741824,80.3,80.2
