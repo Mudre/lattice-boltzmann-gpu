@@ -1,0 +1,5 @@
+gpu,platform,variant,layout,n,block,mlups_median,mlups_min,mlups_max,gbps,percent
+Tesla T4,Kaggle,two_kernels,soa,4096,64,326.6,322.4,328.9,94.1,41.0
+Tesla T4,Kaggle,two_kernels,soa,4096,128,318.3,311.3,322.9,91.7,39.9
+Tesla T4,Kaggle,two_kernels,soa,4096,256,319.4,315.6,323.8,92.0,40.1
+Tesla T4,Kaggle,two_kernels,soa,4096,512,318.2,316.3,318.8,91.6,39.9

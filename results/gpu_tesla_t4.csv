@@ -1,0 +1,13 @@
+gpu,platform,variant,layout,n,block,mlups_median,mlups_min,mlups_max,gbps,percent
+Tesla T4,Kaggle,two_kernels,soa,1024,256,327.2,325.7,328.5,94.2,41.1
+Tesla T4,Kaggle,two_kernels,soa,2048,256,325.6,324.9,327.4,93.8,40.9
+Tesla T4,Kaggle,two_kernels,soa,4096,256,320.4,319.3,322.4,92.3,40.2
+Tesla T4,Kaggle,two_kernels,aos,1024,256,283.5,248.9,284.0,81.7,35.6
+Tesla T4,Kaggle,two_kernels,aos,2048,256,274.7,273.5,276.8,79.1,34.5
+Tesla T4,Kaggle,two_kernels,aos,4096,256,260.2,256.2,265.2,74.9,32.6
+Tesla T4,Kaggle,two_kernels,soa,1024,64,331.9,289.5,333.7,95.6,41.6
+Tesla T4,Kaggle,two_kernels,soa,2048,64,329.8,328.6,331.0,95.0,41.4
+Tesla T4,Kaggle,two_kernels,soa,4096,64,321.4,316.0,325.3,92.6,40.3
+Tesla T4,Kaggle,two_kernels,aos,1024,64,268.4,266.7,270.3,77.3,33.7
+Tesla T4,Kaggle,two_kernels,aos,2048,64,263.0,262.4,263.1,75.7,33.0
+Tesla T4,Kaggle,two_kernels,aos,4096,64,250.2,249.2,251.5,72.1,31.4
