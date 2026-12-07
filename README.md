@@ -11,7 +11,7 @@ validated against the exact channel flow and measured against the measured memor
 - **86.8 %**: how busy the FP64 pipeline of the T4 is in the collision kernel. On this GPU
   the solver is limited by double-precision arithmetic, not by memory bandwidth.
 
-Blog post: coming soon (step 19).
+Blog post: [What is my GPU waiting for?](https://mudre.github.io/lattice-boltzmann-gpu/)
 
 ## Contents
 
