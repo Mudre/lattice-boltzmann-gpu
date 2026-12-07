@@ -22,5 +22,10 @@ void collide(Grid& grid, double tau, double fx = 0.0, double fy = 0.0);
 // Pull streaming grid.f -> grid.f_new, then swap f and f_new.
 void stream(Grid& grid, bool walls = false);
 
+// One time step in one loop: streaming, then collision with Guo forcing
+// (the reverse order of collide() + stream()), written to grid.f_new, then
+// swap. Afterwards grid.f holds post-collision values.
+void fused_step(Grid& grid, double tau, double fx, double fy, bool walls);
+
 }  // namespace acc
 }  // namespace lbm

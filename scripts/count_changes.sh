@@ -19,7 +19,8 @@
 #   - OpenACC: the lines of src/acc_solver.cpp that are new or changed
 #              compared with the serial version (diff), plus every line of
 #              include/lbm/acc_solver.h, plus "#pragma acc" lines in the
-#              shared headers.
+#              shared headers. acc_solver.cpp holds both OpenACC variants
+#              (two loops and fused), so both get this one number.
 #
 # Usage: scripts/count_changes.sh      (from any folder)
 # Output: CSV lines "model,changed_lines".

@@ -62,5 +62,30 @@ void stream(Grid& grid, bool walls) {
     std::swap(grid.f, grid.f_new);
 }
 
+// Both steps in one loop, like the CUDA fused_kernel: pull the 9 values
+// from the neighbours, collide them right away in local memory, write them
+// once to f_new. One pass over the data instead of two.
+// Order per step: streaming first, then collision, so the values left in
+// grid.f afterwards are post-collision values.
+void fused_step(Grid& grid, double tau, double fx, double fy, bool walls) {
+    double* f = grid.f.data();
+    double* f_new = grid.f_new.data();
+    const std::size_t n = grid.f.size();
+    const int nx = grid.nx;
+    const int ny = grid.ny;
+#pragma acc parallel loop collapse(2) present(f[0:n], f_new[0:n])
+    for (int y = 0; y < ny; ++y) {
+        for (int x = 0; x < nx; ++x) {
+            double f_cell[Q];
+            pull_cell(f, x, y, nx, ny, walls, f_cell);
+            collide_cell(f_cell, tau, fx, fy);
+            for (int i = 0; i < Q; ++i) {
+                f_new[idx(i, x, y, nx, ny)] = f_cell[i];
+            }
+        }
+    }
+    std::swap(grid.f, grid.f_new);
+}
+
 }  // namespace acc
 }  // namespace lbm

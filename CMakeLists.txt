@@ -147,7 +147,8 @@ if(LBM_OPENACC)
     add_executable(acc_tests tests/test_acc_solver.cpp)
     target_link_libraries(acc_tests PRIVATE lbm_acc)
     target_compile_options(acc_tests PRIVATE -acc ${LBM_ACC_GPU_LIST} -Minfo=accel)
-    add_test(NAME AccSolver.MatchesCpuChannelAfter2000Steps COMMAND acc_tests)
+    add_test(NAME AccSolver.MatchesCpuChannelAfter2000Steps COMMAND acc_tests two_loops)
+    add_test(NAME AccSolver.FusedMatchesCpuChannelAfter2000Steps COMMAND acc_tests fused)
 
     # Nothing below (GoogleTest, CPU and CUDA tests) is needed here.
     return()

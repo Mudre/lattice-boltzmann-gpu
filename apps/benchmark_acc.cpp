@@ -2,7 +2,10 @@
 // Usage: benchmark_acc [n]      square channel n x n, default 1024
 // Same measurement and output as benchmark_cpu; the threads column says
 // "gpu", because the GPU decides how many threads it uses.
-// Prints summary lines starting with '#', then a CSV header and one CSV line.
+// Measures two variants: openacc (acc::collide + acc::stream, two loops per
+// step) and openacc_fused (acc::fused_step, one loop per step).
+// Prints summary lines starting with '#', then a CSV header and one CSV
+// line per variant.
 
 #include <algorithm>
 #include <chrono>
@@ -25,9 +28,17 @@ namespace {
 const double tau = 0.8;
 const double u_max = 0.05;
 
-void time_step(lbm::Grid& grid, double force) {
-    lbm::acc::collide(grid, tau, force, 0.0);
-    lbm::acc::stream(grid, true);
+const int warmup_steps = 5;
+const int timed_steps = 100;
+const int repetitions = 5;  // CLAUDE.md: at least 5 repetitions
+
+void time_step(lbm::Grid& grid, double force, bool fused) {
+    if (fused) {
+        lbm::acc::fused_step(grid, tau, force, 0.0, true);
+    } else {
+        lbm::acc::collide(grid, tau, force, 0.0);
+        lbm::acc::stream(grid, true);
+    }
 }
 
 double median(std::vector<double> values) {
@@ -53,25 +64,12 @@ std::string device_name() {
 #endif
 }
 
-}  // namespace
-
-int main(int argc, char** argv) {
-    const int n = (argc > 1) ? std::atoi(argv[1]) : 1024;
-    if (n < 2) {
-        std::fprintf(stderr, "usage: %s [n]   (n >= 2)\n", argv[0]);
-        return EXIT_FAILURE;
-    }
-    const int nx = n;
-    const int ny = n;
-    const int warmup_steps = 5;
-    const int timed_steps = 100;
-    const int repetitions = 5;  // CLAUDE.md: at least 5 repetitions
-    const char* variant = "openacc";
-
+// MLUPS of every repetition for an n x n channel.
+std::vector<double> measure(int n, bool fused) {
     const double nu = (tau - 0.5) / 3.0;
-    const double force = 8.0 * nu * u_max / (static_cast<double>(ny) * ny);
+    const double force = 8.0 * nu * u_max / (static_cast<double>(n) * n);
 
-    lbm::Grid grid(nx, ny);
+    lbm::Grid grid(n, n);
     lbm::init_equilibrium(grid, 1.0, 0.0, 0.0);
 
     std::vector<double> mlups;
@@ -87,30 +85,54 @@ int main(int argc, char** argv) {
     {
         // Warm-up: first kernel launches and memory touches are slower.
         for (int t = 0; t < warmup_steps; ++t) {
-            time_step(grid, force);
+            time_step(grid, force, fused);
         }
 
         for (int r = 0; r < repetitions; ++r) {
             auto start = std::chrono::steady_clock::now();
             for (int t = 0; t < timed_steps; ++t) {
-                time_step(grid, force);
+                time_step(grid, force, fused);
             }
             auto stop = std::chrono::steady_clock::now();
             double seconds = std::chrono::duration<double>(stop - start).count();
-            mlups.push_back(static_cast<double>(nx) * ny * timed_steps / seconds / 1e6);
+            mlups.push_back(static_cast<double>(n) * n * timed_steps / seconds / 1e6);
         }
     }
+    return mlups;
+}
 
-    const double mlups_median = median(mlups);
-    const double mlups_min = *std::min_element(mlups.begin(), mlups.end());
-    const double mlups_max = *std::max_element(mlups.begin(), mlups.end());
+}  // namespace
+
+int main(int argc, char** argv) {
+    const int n = (argc > 1) ? std::atoi(argv[1]) : 1024;
+    if (n < 2) {
+        std::fprintf(stderr, "usage: %s [n]   (n >= 2)\n", argv[0]);
+        return EXIT_FAILURE;
+    }
     const std::string device = device_name();
 
-    std::printf("# %s, %s, %d x %d, gpu threads, %d warm-up + %d x %d timed steps\n",
-                device.c_str(), variant, nx, ny, warmup_steps, repetitions, timed_steps);
-    std::printf("# MLUPS median %.2f  min %.2f  max %.2f\n", mlups_median, mlups_min, mlups_max);
+    std::vector<std::string> csv_lines;
+    for (bool fused : {false, true}) {
+        const char* variant = fused ? "openacc_fused" : "openacc";
+        std::vector<double> mlups = measure(n, fused);
+        const double mlups_median = median(mlups);
+        const double mlups_min = *std::min_element(mlups.begin(), mlups.end());
+        const double mlups_max = *std::max_element(mlups.begin(), mlups.end());
+
+        std::printf("# %s, %s, %d x %d, gpu threads, %d warm-up + %d x %d timed steps\n",
+                    device.c_str(), variant, n, n, warmup_steps, repetitions, timed_steps);
+        std::printf("# MLUPS median %.2f  min %.2f  max %.2f\n", mlups_median, mlups_min,
+                    mlups_max);
+
+        char line[256];
+        std::snprintf(line, sizeof(line), "%s,%s,%d,%d,gpu,%.2f,%.2f,%.2f", device.c_str(),
+                      variant, n, n, mlups_median, mlups_min, mlups_max);
+        csv_lines.push_back(line);
+    }
+
     std::printf("device,variant,nx,ny,threads,mlups_median,mlups_min,mlups_max\n");
-    std::printf("%s,%s,%d,%d,gpu,%.2f,%.2f,%.2f\n", device.c_str(), variant, nx, ny, mlups_median,
-                mlups_min, mlups_max);
+    for (const std::string& line : csv_lines) {
+        std::printf("%s\n", line.c_str());
+    }
     return 0;
 }

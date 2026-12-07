@@ -1,0 +1,3 @@
+device,platform,variant,nx,ny,threads,mlups_median,mlups_min,mlups_max
+Tesla T4,Kaggle,openacc,1024,1024,gpu,330.23,279.52,331.11
+Tesla T4,Kaggle,openacc,4096,4096,gpu,330.39,328.96,332.51

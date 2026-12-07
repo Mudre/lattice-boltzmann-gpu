@@ -6,7 +6,8 @@ Usage (from any folder):
 Reads only measured results from results/ (no number is typed in here):
     cpu_m1.csv             serial C++ (1 thread) and OpenMP (fastest thread count)
     gpu_tesla_t4.csv       CUDA two kernels and CUDA fused (SoA, block 64, latest run)
-    acc_tesla_t4.csv       OpenACC (left out with a message if not measured yet)
+    acc_tesla_t4.csv       OpenACC two loops and fused (left out with a message if
+                           not measured yet)
     bandwidth_m1.csv       M1 ceiling: best STREAM triad result
     bandwidth_tesla_t4.csv T4 ceiling: best copy kernel result
 and the changed lines from scripts/count_changes.sh.
@@ -90,9 +91,15 @@ def collect():
     if acc is None:
         print("results/acc_tesla_t4.csv not found: OpenACC is left out until it is measured")
     else:
-        latest = [r for r in acc if int(r["nx"]) == N][-1]
-        rows.append(("OpenACC", latest["device"], float(latest["mlups_median"]),
-                     BYTES_TWO_PASSES, "openacc", "nvc++ -acc"))
+        for variant, name, bytes_per_cell in [("openacc", "OpenACC", BYTES_TWO_PASSES),
+                                              ("openacc_fused", "OpenACC fused", BYTES_FUSED)]:
+            found = [r for r in acc if int(r["nx"]) == N and r["variant"] == variant]
+            if not found:
+                print(f"no {variant} result for n = {N} in results/acc_tesla_t4.csv: left out")
+                continue
+            latest = found[-1]  # rows are in time order
+            rows.append((name, latest["device"], float(latest["mlups_median"]), bytes_per_cell,
+                         "openacc", "nvc++ -acc"))
     return rows
 
 
