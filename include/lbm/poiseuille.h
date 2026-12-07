@@ -18,7 +18,8 @@ struct PoiseuilleResult {
 
 // Simulates the flow between two walls driven by a constant body force in x:
 // nx = 4 (periodic in x), tau = 0.8, u_max = 0.05, force g = 8 nu u_max / ny^2.
-// Runs until u changes by less than 1e-12 per step in every row.
+// Runs until u changes by less than p.tolerance per step in every row
+// (see channel_params for the values in double and in float).
 PoiseuilleResult run_poiseuille(int ny);
 
 // --- Pieces shared by the CPU version above and the GPU version -------------
@@ -31,6 +32,7 @@ struct ChannelParams {
     double nu;         // kinematic viscosity (tau - 0.5) / 3
     double force;      // body force density in x
     double tolerance;  // convergence: largest change of u per step
+    long check_every;  // compare u every check_every steps (1 in double)
     long max_steps;    // safety stop
 };
 ChannelParams channel_params(int ny);

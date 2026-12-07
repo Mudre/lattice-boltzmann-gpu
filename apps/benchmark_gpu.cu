@@ -32,18 +32,18 @@ const int repetitions = 5;  // CLAUDE.md: at least 5 repetitions
 
 // The two ways to do one time step, both measured for every size.
 // Bytes moved per cell and time step are a model, not a measurement;
-// each value is a double of 8 bytes:
+// each value is one lbm::real, 8 bytes as double and 4 bytes as float:
 //   two_kernels: collide reads 9 and writes 9, stream reads 9 and
-//                writes 9: 2 x (9 + 9) x 8 = 288
-//   fused:       one kernel reads 9 and writes 9: (9 + 9) x 8 = 144
+//                writes 9: 2 x (9 + 9) x 8 = 288 (float: 144)
+//   fused:       one kernel reads 9 and writes 9: (9 + 9) x 8 = 144 (float: 72)
 struct Variant {
     const char* name;
     bool fused;
     double bytes_per_cell_update;
 };
 const Variant variants[] = {
-    {"two_kernels", false, 2.0 * (9 + 9) * 8},
-    {"fused", true, (9 + 9) * 8.0},
+    {"two_kernels", false, 2.0 * (lbm::Q + lbm::Q) * sizeof(lbm::real)},
+    {"fused", true, 1.0 * (lbm::Q + lbm::Q) * sizeof(lbm::real)},
 };
 
 // One time step on the GPU in the chosen variant.
@@ -146,6 +146,11 @@ int main(int argc, char** argv) {
 #else
     const char* layout = "soa";
 #endif
+#ifdef LBM_FLOAT
+    const char* precision = "float";
+#else
+    const char* precision = "double";
+#endif
     cudaDeviceProp prop;
     CUDA_CHECK(cudaGetDeviceProperties(&prop, 0));
     const std::string gpu_name = prop.name;
@@ -161,8 +166,8 @@ int main(int argc, char** argv) {
             const double gbps = mlups_median * variant.bytes_per_cell_update / 1000.0;
             const double percent = 100.0 * gbps / bandwidth_gbps;
 
-            std::printf("# %s, %s, %s, %d x %d, block %d (32 x %d), %d warm-up + %d x %d timed steps\n",
-                        gpu_name.c_str(), variant.name, layout, n, n, threads_per_block,
+            std::printf("# %s, %s, %s, %s, %d x %d, block %d (32 x %d), %d warm-up + %d x %d timed steps\n",
+                        gpu_name.c_str(), variant.name, layout, precision, n, n, threads_per_block,
                         threads_per_block / 32, warmup_steps, repetitions, timed_steps);
             std::printf("# MLUPS median %.1f  min %.1f  max %.1f\n", mlups_median, mlups_min,
                         mlups_max);
@@ -170,14 +175,14 @@ int main(int argc, char** argv) {
                         variant.bytes_per_cell_update, gbps, percent, bandwidth_gbps);
 
             char line[256];
-            std::snprintf(line, sizeof(line), "%s,%s,%s,%d,%d,%.1f,%.1f,%.1f,%.1f,%.1f",
+            std::snprintf(line, sizeof(line), "%s,%s,%s,%d,%d,%.1f,%.1f,%.1f,%.1f,%.1f,%s",
                           gpu_name.c_str(), variant.name, layout, n, threads_per_block,
-                          mlups_median, mlups_min, mlups_max, gbps, percent);
+                          mlups_median, mlups_min, mlups_max, gbps, percent, precision);
             csv_lines.push_back(line);
         }
     }
 
-    std::printf("gpu,variant,layout,n,block,mlups_median,mlups_min,mlups_max,gbps,percent\n");
+    std::printf("gpu,variant,layout,n,block,mlups_median,mlups_min,mlups_max,gbps,percent,precision\n");
     for (const std::string& line : csv_lines) {
         std::printf("%s\n", line.c_str());
     }

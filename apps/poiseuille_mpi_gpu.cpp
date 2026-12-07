@@ -24,7 +24,7 @@ namespace {
 std::vector<double> own_profile(const lbm::Grid& local, int rows, double fx) {
     std::vector<double> u(rows);
     for (int y = 1; y <= rows; ++y) {
-        double f_cell[lbm::Q];
+        lbm::real f_cell[lbm::Q];
         for (int i = 0; i < lbm::Q; ++i) {
             f_cell[i] = local.f[lbm::idx(i, 0, y, local.nx, local.ny)];
         }
@@ -75,6 +75,9 @@ int main(int argc, char** argv) {
         // They serve twice: for the extra streaming below and for the next
         // fused_step (nothing changes the state in between).
         lbm::exchange_halos_gpu(gpu, strip, comm);
+        if (steps % p.check_every != 0) {
+            continue;  // only in float: compare u every check_every steps
+        }
 
         // The state holds post-collision values. As in run_poiseuille_gpu,
         // stream a copy to read u before the collision.
@@ -82,7 +85,7 @@ int main(int argc, char** argv) {
 
         // The largest change over all processes decides, so all stop together.
         std::vector<double> u_next = own_profile(local, strip.rows, p.force);
-        double change = lbm::max_change(u_next, u);
+        double change = lbm::max_change(u_next, u) / p.check_every;  // per step
         MPI_Allreduce(MPI_IN_PLACE, &change, 1, MPI_DOUBLE, MPI_MAX, comm);
         u = u_next;
         if (change < p.tolerance) {

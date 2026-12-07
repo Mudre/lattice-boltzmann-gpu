@@ -31,10 +31,10 @@ public:
 
     // Copies local row y (all 9 directions, nx cells) to the CPU as one block
     // of 9 * nx values: value i of cell x is at position i * nx + x.
-    void download_row(int y, std::vector<double>& host);
+    void download_row(int y, std::vector<real>& host);
 
     // The reverse: writes 9 * nx values from the CPU into local row y.
-    void upload_row(int y, const std::vector<double>& host);
+    void upload_row(int y, const std::vector<real>& host);
 
     // Streams a copy of the state into f_new (no collision, no swap) and
     // downloads it into local.f, so the velocity can be read from values
@@ -55,9 +55,9 @@ private:
     bool wall_bottom_;
     bool wall_top_;
     int block_rows_;
-    DeviceBuffer<double> f_;
-    DeviceBuffer<double> f_new_;
-    DeviceBuffer<double> row_;  // 9 * nx values: one packed row on its way to or from the CPU
+    DeviceBuffer<real> f_;
+    DeviceBuffer<real> f_new_;
+    DeviceBuffer<real> row_;  // 9 * nx values: one packed row on its way to or from the CPU
 };
 
 }  // namespace lbm

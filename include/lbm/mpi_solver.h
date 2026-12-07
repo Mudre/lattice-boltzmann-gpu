@@ -6,6 +6,14 @@
 
 namespace lbm {
 
+// The MPI type that matches lbm::real, so a message carries exactly the values
+// of the grid: MPI_FLOAT in the float build, MPI_DOUBLE otherwise.
+#ifdef LBM_FLOAT
+const MPI_Datatype mpi_real = MPI_FLOAT;
+#else
+const MPI_Datatype mpi_real = MPI_DOUBLE;
+#endif
+
 // The part of the channel that one MPI process owns: a strip of whole rows.
 // The channel is cut in y; every process keeps the full width nx.
 //

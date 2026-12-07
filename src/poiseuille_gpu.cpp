@@ -23,19 +23,25 @@ PoiseuilleResult run_poiseuille_gpu(int ny, bool fused) {
     std::vector<double> u = velocity_profile(grid, p.force);
     while (result.steps < p.max_steps) {
         if (fused) {
-            // The state now holds post-collision values; stream a copy
-            // of it so u is read before the collision, like below.
             gpu.fused_step(p.tau, p.force, 0.0, true);
-            gpu.download_pre_collision(grid, true);
         } else {
             gpu.collide(p.tau, p.force, 0.0);
             gpu.stream(true);
-            gpu.download(grid);  // after stream: pre-collision values
         }
         ++result.steps;
+        if (result.steps % p.check_every != 0) {
+            continue;  // only in float: compare u every check_every steps
+        }
+        if (fused) {
+            // The state now holds post-collision values; stream a copy
+            // of it so u is read before the collision, like below.
+            gpu.download_pre_collision(grid, true);
+        } else {
+            gpu.download(grid);  // after stream: pre-collision values
+        }
 
         std::vector<double> u_next = velocity_profile(grid, p.force);
-        double change = max_change(u_next, u);
+        double change = max_change(u_next, u) / p.check_every;  // per step
         u = u_next;
         if (change < p.tolerance) {
             result.converged = true;

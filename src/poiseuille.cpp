@@ -18,7 +18,25 @@ ChannelParams channel_params(int ny) {
     // Force density chosen so that the exact profile peaks at u_max.
     // rho stays 1 in this flow, so force density and acceleration are equal.
     p.force = 8.0 * p.nu * u_max / (static_cast<double>(ny) * ny);
+    // Stop rule: the change of u per step, averaged over check_every steps.
+    // double: u is compared after every step and must change by less than
+    // 1e-12.
+    // float: u (about 0.05) carries only about 7 digits. On the M1 the change
+    // from one step to the next never fell below about 1.5e-8 to 3e-8, even
+    // long after the flow had settled, because rounding keeps moving the last
+    // digits. For ny = 128 the real change per step is already smaller than
+    // this noise while the flow is still developing. So in float u is
+    // compared only every 1000 steps: the real change adds up over 1000
+    // steps, the rounding noise does not. Divided by 1000 it must fall below
+    // 1e-10 (on the M1 this stopped every ny from 16 to 128 at the same
+    // error as running much longer).
+#ifdef LBM_FLOAT
+    p.check_every = 1000;
+    p.tolerance = 1e-10;
+#else
+    p.check_every = 1;
     p.tolerance = 1e-12;
+#endif
     p.max_steps = 10000000;  // should never be reached
     return p;
 }
@@ -26,7 +44,7 @@ ChannelParams channel_params(int ny) {
 std::vector<double> velocity_profile(const Grid& grid, double fx) {
     std::vector<double> u(grid.ny);
     for (int y = 0; y < grid.ny; ++y) {
-        double f_cell[Q];
+        real f_cell[Q];
         for (int i = 0; i < Q; ++i) {
             f_cell[i] = grid.f[idx(i, 0, y, grid.nx, grid.ny)];
         }
@@ -77,9 +95,12 @@ PoiseuilleResult run_poiseuille(int ny) {
         collide(grid, p.tau, p.force, 0.0);
         stream(grid, true);
         ++result.steps;
+        if (result.steps % p.check_every != 0) {
+            continue;  // only in float: compare u every check_every steps
+        }
 
         std::vector<double> u_next = velocity_profile(grid, p.force);
-        double change = max_change(u_next, u);
+        double change = max_change(u_next, u) / p.check_every;  // per step
         u = u_next;
         if (change < p.tolerance) {
             result.converged = true;

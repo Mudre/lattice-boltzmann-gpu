@@ -42,11 +42,11 @@ int rows_per_block(int threads_per_block) {
 
 // One thread per cell: load its 9 values, collide, write them back.
 // In place is safe here: every thread touches only its own cell.
-__global__ void collide_kernel(double* f, int nx, int ny, double tau, double fx, double fy) {
+__global__ void collide_kernel(real* f, int nx, int ny, real tau, real fx, real fy) {
     int x = blockIdx.x * blockDim.x + threadIdx.x;
     int y = blockIdx.y * blockDim.y + threadIdx.y;
     if (x < nx && y < ny) {  // the grid of threads may be larger than the lattice
-        double f_cell[Q];
+        real f_cell[Q];
         for (int i = 0; i < Q; ++i) {
             f_cell[i] = f[idx(i, x, y, nx, ny)];
         }
@@ -60,11 +60,11 @@ __global__ void collide_kernel(double* f, int nx, int ny, double tau, double fx,
 // One thread per cell: pull the 9 values from the neighbours in f and
 // write them to the own cell in f_new. f and f_new are different buffers,
 // so no thread can read a value that another thread already overwrote.
-__global__ void stream_kernel(const double* f, double* f_new, int nx, int ny, bool walls) {
+__global__ void stream_kernel(const real* f, real* f_new, int nx, int ny, bool walls) {
     int x = blockIdx.x * blockDim.x + threadIdx.x;
     int y = blockIdx.y * blockDim.y + threadIdx.y;
     if (x < nx && y < ny) {
-        double f_cell[Q];
+        real f_cell[Q];
         pull_cell(f, x, y, nx, ny, walls, f_cell);
         for (int i = 0; i < Q; ++i) {
             f_new[idx(i, x, y, nx, ny)] = f_cell[i];
@@ -80,12 +80,12 @@ __global__ void stream_kernel(const double* f, double* f_new, int nx, int ny, bo
 // the old values of this cell from f.
 // Order per step: streaming first, then collision. The values left in
 // memory are therefore post-collision values.
-__global__ void fused_kernel(const double* f, double* f_new, int nx, int ny, bool walls,
-                             double tau, double fx, double fy) {
+__global__ void fused_kernel(const real* f, real* f_new, int nx, int ny, bool walls,
+                             real tau, real fx, real fy) {
     int x = blockIdx.x * blockDim.x + threadIdx.x;
     int y = blockIdx.y * blockDim.y + threadIdx.y;
     if (x < nx && y < ny) {
-        double f_cell[Q];
+        real f_cell[Q];
         pull_cell(f, x, y, nx, ny, walls, f_cell);
         collide_cell(f_cell, tau, fx, fy);
         for (int i = 0; i < Q; ++i) {
@@ -99,7 +99,7 @@ __global__ void fused_kernel(const double* f, double* f_new, int nx, int ny, boo
 constexpr int reduction_threads = 256;
 
 // Adds up all `count` values of f into *result (which must start at 0).
-__global__ void total_mass_kernel(const double* f, std::size_t count, double* result) {
+__global__ void total_mass_kernel(const real* f, std::size_t count, double* result) {
     // Stage 1: each thread sums many values in a grid-stride loop.
     // There are far fewer threads than values, so every thread starts at
     // its global index and jumps by the total number of threads. The

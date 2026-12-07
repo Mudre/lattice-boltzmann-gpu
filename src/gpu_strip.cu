@@ -38,13 +38,13 @@ int rows_per_block(int threads_per_block) {
 // cells; thread row 0 works on local row 1, because local row 0 is the lower
 // halo. ny = rows + 2 is the height of the whole local grid (needed by idx).
 // Only own rows are written; the halo rows of f_new are never touched.
-__global__ void fused_strip_kernel(const double* f, double* f_new, int nx, int ny,
+__global__ void fused_strip_kernel(const real* f, real* f_new, int nx, int ny,
                                    bool wall_bottom, bool wall_top,
-                                   double tau, double fx, double fy) {
+                                   real tau, real fx, real fy) {
     int x = blockIdx.x * blockDim.x + threadIdx.x;
     int y = blockIdx.y * blockDim.y + threadIdx.y + 1;  // skip the lower halo
     if (x < nx && y < ny - 1) {                          // stop before the upper halo
-        double f_cell[Q];
+        real f_cell[Q];
         pull_cell_strip(f, x, y, nx, ny, wall_bottom, wall_top, f_cell);
         collide_cell(f_cell, tau, fx, fy);
         for (int i = 0; i < Q; ++i) {
@@ -55,12 +55,12 @@ __global__ void fused_strip_kernel(const double* f, double* f_new, int nx, int n
 
 // Same as fused_strip_kernel without the collision: only for reading the
 // velocity before the collision (download_pre_collision).
-__global__ void stream_strip_kernel(const double* f, double* f_new, int nx, int ny,
+__global__ void stream_strip_kernel(const real* f, real* f_new, int nx, int ny,
                                     bool wall_bottom, bool wall_top) {
     int x = blockIdx.x * blockDim.x + threadIdx.x;
     int y = blockIdx.y * blockDim.y + threadIdx.y + 1;
     if (x < nx && y < ny - 1) {
-        double f_cell[Q];
+        real f_cell[Q];
         pull_cell_strip(f, x, y, nx, ny, wall_bottom, wall_top, f_cell);
         for (int i = 0; i < Q; ++i) {
             f_new[idx(i, x, y, nx, ny)] = f_cell[i];
@@ -72,7 +72,7 @@ __global__ void stream_strip_kernel(const double* f, double* f_new, int nx, int 
 // In the SoA layout a row is 9 separate pieces of nx values (one per
 // direction); packed, the whole row goes to the CPU with one cudaMemcpy.
 // One thread per value: k = i * nx + x.
-__global__ void pack_row_kernel(const double* f, double* row, int nx, int ny, int y) {
+__global__ void pack_row_kernel(const real* f, real* row, int nx, int ny, int y) {
     int k = blockIdx.x * blockDim.x + threadIdx.x;
     if (k < Q * nx) {
         int i = k / nx;
@@ -82,7 +82,7 @@ __global__ void pack_row_kernel(const double* f, double* row, int nx, int ny, in
 }
 
 // The reverse of pack_row_kernel: writes the buffer into row y.
-__global__ void unpack_row_kernel(double* f, const double* row, int nx, int ny, int y) {
+__global__ void unpack_row_kernel(real* f, const real* row, int nx, int ny, int y) {
     int k = blockIdx.x * blockDim.x + threadIdx.x;
     if (k < Q * nx) {
         int i = k / nx;
@@ -123,13 +123,13 @@ void GpuStrip::fused_step(double tau, double fx, double fy) {
     std::swap(f_, f_new_);  // the new values are the current state now
 }
 
-void GpuStrip::download_row(int y, std::vector<double>& host) {
+void GpuStrip::download_row(int y, std::vector<real>& host) {
     pack_row_kernel<<<row_blocks(nx_), row_threads>>>(f_.data(), row_.data(), nx_, ny_, y);
     CUDA_CHECK(cudaGetLastError());
     row_.download(host);  // cudaMemcpy waits for the pack kernel
 }
 
-void GpuStrip::upload_row(int y, const std::vector<double>& host) {
+void GpuStrip::upload_row(int y, const std::vector<real>& host) {
     row_.upload(host);
     unpack_row_kernel<<<row_blocks(nx_), row_threads>>>(f_.data(), row_.data(), nx_, ny_, y);
     CUDA_CHECK(cudaGetLastError());

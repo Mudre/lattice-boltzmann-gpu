@@ -55,15 +55,15 @@ public:
 
     // Read access to the current state on the GPU (a device pointer:
     // only kernels may read through it, not the CPU).
-    const double* data() const { return f_.data(); }
+    const real* data() const { return f_.data(); }
     std::size_t size() const { return f_.size(); }
 
 private:
     int nx_;
     int ny_;
     int block_rows_;  // rows per block in y (block_size = 32 x block_rows_)
-    DeviceBuffer<double> f_;
-    DeviceBuffer<double> f_new_;
+    DeviceBuffer<real> f_;
+    DeviceBuffer<real> f_new_;
 };
 
 // Sum of all distribution values of the current state (the total mass),
