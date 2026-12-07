@@ -126,6 +126,25 @@ if(CMAKE_CUDA_COMPILER)
     target_link_libraries(benchmark_gpu PRIVATE lbm_gpu)
 endif()
 
+# --- MPI (optional): the solver distributed over several processes -----------
+# Only the C API of MPI is used, so the old C++ bindings are not needed.
+# Without MPI everything else still builds.
+set(MPI_CXX_SKIP_MPICXX ON)
+find_package(MPI COMPONENTS CXX)
+if(MPI_CXX_FOUND)
+    message(STATUS "MPI enabled: ${MPIEXEC_EXECUTABLE}")
+    add_library(lbm_mpi src/mpi_solver.cpp)
+    target_link_libraries(lbm_mpi PUBLIC lbm MPI::MPI_CXX)
+
+    add_executable(poiseuille_mpi apps/poiseuille_mpi.cpp)
+    target_link_libraries(poiseuille_mpi PRIVATE lbm_mpi)
+
+    add_executable(benchmark_mpi apps/benchmark_mpi.cpp)
+    target_link_libraries(benchmark_mpi PRIVATE lbm_mpi)
+else()
+    message(STATUS "MPI not found: building without the MPI programs")
+endif()
+
 # --- OpenACC solver, benchmark and test (only in the OpenACC build) ----------
 if(LBM_OPENACC)
     # -acc turns the "#pragma acc" lines on, -Minfo=accel reports for every
@@ -177,6 +196,13 @@ target_link_libraries(lbm_tests PRIVATE lbm GTest::gtest_main)
 # Registers every TEST() with CTest, so "ctest" runs and lists them one by one.
 include(GoogleTest)
 gtest_discover_tests(lbm_tests)
+
+# MPI test: a script, because the program must be started by mpirun.
+if(MPI_CXX_FOUND)
+    add_test(NAME MpiPoiseuille.MatchesSingleProcess
+             COMMAND bash ${PROJECT_SOURCE_DIR}/tests/test_poiseuille_mpi.sh
+                     $<TARGET_FILE:poiseuille_mpi> ${MPIEXEC_EXECUTABLE})
+endif()
 
 # GPU tests: a separate program, so the CPU tests never need CUDA.
 if(CMAKE_CUDA_COMPILER)
