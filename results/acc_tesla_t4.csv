@@ -1,3 +1,7 @@
 device,platform,variant,nx,ny,threads,mlups_median,mlups_min,mlups_max
 Tesla T4,Kaggle,openacc,1024,1024,gpu,330.23,279.52,331.11
 Tesla T4,Kaggle,openacc,4096,4096,gpu,330.39,328.96,332.51
+Tesla T4,Kaggle,openacc,1024,1024,gpu,330.05,257.35,331.44
+Tesla T4,Kaggle,openacc_fused,1024,1024,gpu,420.07,419.53,422.59
+Tesla T4,Kaggle,openacc,4096,4096,gpu,329.06,327.85,331.80
+Tesla T4,Kaggle,openacc_fused,4096,4096,gpu,419.36,416.72,422.00
