@@ -116,32 +116,19 @@ void exchange_halos(Grid& local, const Strip& strip, MPI_Comm comm) {
     }
 }
 
-// Same rule as pull_cell in physics.h:
-//   f_new(i, x, y) = f(i, x - cx[i], y - cy[i])
-// The only difference is where the walls are. pull_cell puts them at the edge
-// of the grid, but here the edge rows are halo rows. A wall exists only below
-// the first process (below local row 1) and above the last process (above
-// local row rows). Everywhere else the neighbour row is a real row: an own
-// row or a halo row that holds the neighbour's values.
+// The streaming rule for a strip (walls only below the first and above the
+// last process, halo rows everywhere else) is pull_cell_strip in physics.h,
+// shared with the GPU kernels of step 17.
 void stream_strip(Grid& local, const Strip& strip) {
     const int nx = local.nx;
     const int ny = local.ny;  // rows + 2
-    const int lower_halo = 0;
-    const int upper_halo = strip.rows + 1;
     for (int y = 1; y <= strip.rows; ++y) {
         for (int x = 0; x < nx; ++x) {
+            double f_cell[Q];
+            pull_cell_strip(local.f.data(), x, y, nx, ny, strip.wall_bottom, strip.wall_top,
+                            f_cell);
             for (int i = 0; i < Q; ++i) {
-                const int x_from = wrap(x - cx(i), nx);
-                const int y_from = y - cy(i);
-                const bool from_wall = (strip.wall_bottom && y_from == lower_halo) ||
-                                       (strip.wall_top && y_from == upper_halo);
-                if (from_wall) {
-                    // Halfway bounce-back: the value this cell sent towards
-                    // the wall comes back in the opposite direction.
-                    local.f_new[idx(i, x, y, nx, ny)] = local.f[idx(opposite(i), x, y, nx, ny)];
-                } else {
-                    local.f_new[idx(i, x, y, nx, ny)] = local.f[idx(i, x_from, y_from, nx, ny)];
-                }
+                local.f_new[idx(i, x, y, nx, ny)] = f_cell[i];
             }
         }
     }

@@ -113,8 +113,11 @@ if(CMAKE_CUDA_COMPILER)
     # cuda_runtime.h, which comes with CUDA::cudart_static from the toolkit.
     # PUBLIC lbm: same include folder and same LBM_AOS setting as the CPU code.
     find_package(CUDAToolkit REQUIRED)
+    # gpu_strip.cu: one MPI strip on the GPU (step 17). It has no MPI code
+    # itself, so it stays here, away from MPI's compiler options.
     add_library(lbm_gpu
         src/gpu_solver.cu
+        src/gpu_strip.cu
         src/poiseuille_gpu.cpp)
     target_link_libraries(lbm_gpu PUBLIC lbm CUDA::cudart_static)
 
@@ -143,6 +146,21 @@ if(MPI_CXX_FOUND)
     target_link_libraries(benchmark_mpi PRIVATE lbm_mpi)
 else()
     message(STATUS "MPI not found: building without the MPI programs")
+endif()
+
+# --- MPI with one GPU per process (needs CUDA and MPI) -------------------------
+# The kernels are in lbm_gpu (compiled by nvcc). Everything that calls MPI is
+# plain C++ (compiled by the C++ compiler): nvcc does not understand every
+# compiler option that MPI brings along (for example -pthread).
+if(CMAKE_CUDA_COMPILER AND MPI_CXX_FOUND)
+    add_library(lbm_mpi_gpu src/mpi_gpu.cpp)
+    target_link_libraries(lbm_mpi_gpu PUBLIC lbm_gpu lbm_mpi)
+
+    add_executable(poiseuille_mpi_gpu apps/poiseuille_mpi_gpu.cpp)
+    target_link_libraries(poiseuille_mpi_gpu PRIVATE lbm_mpi_gpu)
+
+    add_executable(benchmark_mpi_gpu apps/benchmark_mpi_gpu.cpp)
+    target_link_libraries(benchmark_mpi_gpu PRIVATE lbm_mpi_gpu)
 endif()
 
 # --- OpenACC solver, benchmark and test (only in the OpenACC build) ----------
@@ -202,6 +220,12 @@ if(MPI_CXX_FOUND)
     add_test(NAME MpiPoiseuille.MatchesSingleProcess
              COMMAND bash ${PROJECT_SOURCE_DIR}/tests/test_poiseuille_mpi.sh
                      $<TARGET_FILE:poiseuille_mpi> ${MPIEXEC_EXECUTABLE})
+endif()
+# Same test for the GPU version: 1 and 2 processes (in Colab both share one GPU).
+if(CMAKE_CUDA_COMPILER AND MPI_CXX_FOUND)
+    add_test(NAME MpiGpuPoiseuille.MatchesSingleProcess
+             COMMAND bash ${PROJECT_SOURCE_DIR}/tests/test_poiseuille_mpi.sh
+                     $<TARGET_FILE:poiseuille_mpi_gpu> ${MPIEXEC_EXECUTABLE} "1 2" 1e-10)
 endif()
 
 # GPU tests: a separate program, so the CPU tests never need CUDA.
