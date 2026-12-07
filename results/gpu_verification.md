@@ -23,3 +23,17 @@ Device: Tesla T4 on Kaggle.
 | `GpuSolver.MassIsConservedOver1000Steps` (1000 GPU steps with walls and force, limit relative 1e-12) | passed |
 | `compute-sanitizer --tool racecheck` on the mass tests | `0 hazards displayed (0 errors, 0 warnings)` |
 | `compute-sanitizer --tool memcheck` on all GPU tests | `ERROR SUMMARY: 0 errors` |
+
+# MPI with one GPU per process (Step 17)
+
+Device: 2 x Tesla T4 on Kaggle, Open MPI, halo exchange through host memory.
+Test: `tests/test_poiseuille_mpi.sh build/poiseuille_mpi_gpu mpirun "1 2" 1e-10`
+(notebook cell 23), channel flow with ny = 30.
+
+| Run | Result |
+|---|---|
+| 1 process on 1 GPU | 16268 steps, converged |
+| 2 processes on 2 GPUs (rank 0 on GPU 0, rank 1 on GPU 1) | 16268 steps, converged |
+| Profile 2 processes vs 1 process (limit 1e-10) | largest difference 0.000e+00, passed |
+
+The same step count as the CPU runs with ny = 30 (`poiseuille 30`, `poiseuille_mpi 30`).

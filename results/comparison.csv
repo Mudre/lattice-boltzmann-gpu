@@ -5,3 +5,5 @@ CUDA two kernels,Tesla T4,block 64,1024,331.10,288,95.4,229.5,41.5,248
 CUDA fused,Tesla T4,block 64,1024,422.30,144,60.8,229.5,26.5,248
 OpenACC,Tesla T4,nvc++ -acc,1024,330.05,288,95.1,229.5,41.4,48
 OpenACC fused,Tesla T4,nvc++ -acc,1024,420.07,144,60.5,229.5,26.4,48
+MPI (4 processes),Apple M1,4 processes x 1 thread,1024,18.03,288,5.2,58.0,9.0,132
+MPI 2 x T4 fused,Tesla T4,"2 GPUs, halo via host",1024,722.50,144,104.0,459.0,22.7,574

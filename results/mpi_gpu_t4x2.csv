@@ -1,0 +1,7 @@
+gpu,platform,scaling,processes,gpus,nx,ny,mlups_median,mlups_min,mlups_max,speedup,efficiency,step_ms,exchange_ms,exchange_percent
+Tesla T4,Kaggle,strong,1,1,4096,4096,420.3,419.1,421.6,1.00,1.00,39.916,0.036,0.1
+Tesla T4,Kaggle,strong,2,2,4096,4096,816.3,803.2,821.0,1.94,0.97,20.553,0.528,2.6
+Tesla T4,Kaggle,weak,1,1,4096,4096,420.3,419.1,421.6,1.00,1.00,39.916,0.036,0.1
+Tesla T4,Kaggle,weak,2,2,4096,8192,798.5,782.8,804.7,1.90,0.95,42.023,2.017,4.8
+Tesla T4,Kaggle,strong,1,1,1024,1024,420.1,361.8,423.1,1.00,1.00,2.496,0.006,0.2
+Tesla T4,Kaggle,strong,2,2,1024,1024,722.5,526.9,728.7,1.72,0.86,1.451,0.190,13.1

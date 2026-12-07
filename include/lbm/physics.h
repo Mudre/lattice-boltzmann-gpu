@@ -104,4 +104,28 @@ LBM_HD inline void pull_cell(const double* f, int x, int y, int nx, int ny, bool
     }
 }
 
+// Pull streaming for cell (x, y) of one strip of an MPI decomposition in y.
+// The local grid has nx * ny cells: row 0 and row ny-1 are halo rows (copies
+// of the neighbours' boundary rows), rows 1 .. ny-2 are the strip's own rows.
+// Call it only for own rows. Same rule as pull_cell,
+//   f_cell[i] = f(i, x - cx[i], y - cy[i]),
+// but the walls are not at the edge of the grid: there is a wall below row 1
+// only if wall_bottom (first process) and above row ny-2 only if wall_top
+// (last process). A value that would come from beyond a wall bounces back:
+//   f_cell[i] = f(opposite[i], x, y)
+// Everywhere else the neighbour row is an own row or a halo row.
+LBM_HD inline void pull_cell_strip(const double* f, int x, int y, int nx, int ny,
+                                   bool wall_bottom, bool wall_top, double* f_cell) {
+    for (int i = 0; i < Q; ++i) {
+        int x_from = wrap(x - cx(i), nx);
+        int y_from = y - cy(i);
+        bool from_wall = (wall_bottom && y_from == 0) || (wall_top && y_from == ny - 1);
+        if (from_wall) {
+            f_cell[i] = f[idx(opposite(i), x, y, nx, ny)];
+        } else {
+            f_cell[i] = f[idx(i, x_from, y_from, nx, ny)];
+        }
+    }
+}
+
 }  // namespace lbm
