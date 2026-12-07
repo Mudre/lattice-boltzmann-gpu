@@ -8,6 +8,9 @@ Reads only measured results from results/ (no number is typed in here):
     gpu_tesla_t4.csv       CUDA two kernels and CUDA fused (SoA, block 64, latest run)
     acc_tesla_t4.csv       OpenACC two loops and fused (left out with a message if
                            not measured yet)
+    mpi_cpu_m1.csv         MPI on the CPU, most processes (one thread each)
+    mpi_gpu_t4x2.csv       MPI with the fused kernel on 2 GPUs (left out with a
+                           message until it is measured at n = 1024)
     bandwidth_m1.csv       M1 ceiling: best STREAM triad result
     bandwidth_tesla_t4.csv T4 ceiling: best copy kernel result
 and the changed lines from scripts/count_changes.sh.
@@ -67,17 +70,19 @@ def bandwidths():
 
 
 def collect():
-    """One entry per variant: name, device, MLUPS, bytes per cell, model."""
+    """One entry per variant: name, device, MLUPS, bytes per cell, model, setting,
+    number of devices (the bandwidth ceiling is per device, so 2 GPUs have twice
+    the ceiling of one)."""
     rows = []
 
     cpu = [r for r in read_csv("cpu_m1.csv") if int(r["nx"]) == N and r["variant"] == "soa"]
     serial = [r for r in cpu if int(r["threads"]) == 1]
     rows.append(("serial C++", serial[-1]["device"], float(serial[-1]["mlups_median"]),
-                 BYTES_TWO_PASSES, "serial", "1 thread"))
+                 BYTES_TWO_PASSES, "serial", "1 thread", 1))
     parallel = [r for r in cpu if int(r["threads"]) > 1]
     best = max(parallel, key=lambda r: float(r["mlups_median"]))
     rows.append(("OpenMP", best["device"], float(best["mlups_median"]),
-                 BYTES_TWO_PASSES, "openmp", f'{best["threads"]} threads'))
+                 BYTES_TWO_PASSES, "openmp", f'{best["threads"]} threads', 1))
 
     gpu = [r for r in read_csv("gpu_tesla_t4.csv")
            if int(r["n"]) == N and r["layout"] == "soa" and int(r["block"]) == 64]
@@ -85,7 +90,7 @@ def collect():
                                           ("fused", "CUDA fused", BYTES_FUSED)]:
         latest = [r for r in gpu if r["variant"] == variant][-1]  # rows are in time order
         rows.append((name, latest["gpu"], float(latest["mlups_median"]), bytes_per_cell,
-                     "cuda", "block 64"))
+                     "cuda", "block 64", 1))
 
     acc = read_csv("acc_tesla_t4.csv")
     if acc is None:
@@ -99,7 +104,25 @@ def collect():
                 continue
             latest = found[-1]  # rows are in time order
             rows.append((name, latest["device"], float(latest["mlups_median"]), bytes_per_cell,
-                         "openacc", "nvc++ -acc"))
+                         "openacc", "nvc++ -acc", 1))
+
+    # MPI on the CPU: one strip per process, the most processes measured.
+    mpi_cpu = [r for r in read_csv("mpi_cpu_m1.csv") if int(r["nx"]) == N]
+    most = max(mpi_cpu, key=lambda r: int(r["processes"]))
+    rows.append((f'MPI ({most["processes"]} processes)', most["device"],
+                 float(most["mlups_median"]), BYTES_TWO_PASSES, "mpi_cpu",
+                 f'{most["processes"]} processes x 1 thread', 1))
+
+    # MPI with the fused kernel, one GPU per process.
+    mpi_gpu = read_csv("mpi_gpu_t4x2.csv")
+    found = [r for r in (mpi_gpu or []) if int(r["nx"]) == N and int(r["ny"]) == N
+             and int(r["gpus"]) == 2]
+    if not found:
+        print(f"no 2-GPU result for n = {N} in results/mpi_gpu_t4x2.csv: MPI 2 x T4 left out")
+    else:
+        latest = found[-1]
+        rows.append(("MPI 2 x T4 fused", latest["gpu"], float(latest["mlups_median"]),
+                     BYTES_FUSED, "mpi_gpu", "2 GPUs, halo via host", 2))
     return rows
 
 
@@ -108,8 +131,9 @@ def main():
     ceiling = bandwidths()
 
     table = []
-    for name, device, mlups, bytes_per_cell, model, setting in collect():
+    for name, device, mlups, bytes_per_cell, model, setting, devices in collect():
         gbps = mlups * bytes_per_cell / 1000.0  # MB/s -> GB/s
+        bandwidth = ceiling[device] * devices    # each device brings its own memory
         table.append({
             "variant": name,
             "device": device,
@@ -118,8 +142,8 @@ def main():
             "mlups_median": f"{mlups:.2f}",
             "bytes_per_cell_model": bytes_per_cell,
             "gbps": f"{gbps:.1f}",
-            "bandwidth_gbps": f"{ceiling[device]:.1f}",
-            "percent_of_bandwidth": f"{100.0 * gbps / ceiling[device]:.1f}",
+            "bandwidth_gbps": f"{bandwidth:.1f}",
+            "percent_of_bandwidth": f"{100.0 * gbps / bandwidth:.1f}",
             "changed_lines": lines[model],
         })
 
