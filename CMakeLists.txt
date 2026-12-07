@@ -21,11 +21,21 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
 endif()
 
+# --- OpenACC build (separate build folder build-acc, compiler nvc++) ----------
+# OFF everywhere else. With ON the CUDA programs and GoogleTest are left out:
+# this build only needs the CPU library plus the OpenACC solver, its test and
+# its benchmark.
+option(LBM_OPENACC "Build the OpenACC solver (needs nvc++ from the NVIDIA HPC SDK)" OFF)
+set(LBM_ACC_GPU "-gpu=cc75" CACHE STRING
+    "nvc++ GPU option: compute capability 7.5 (T4); add ,cuda12.9 for an older driver")
+
 # --- Optional CUDA ------------------------------------------------------------
 # check_language only *looks* for a CUDA compiler; it does not fail if none is
 # found. That keeps the Mac build working, while Colab/Kaggle get CUDA.
 include(CheckLanguage)
-check_language(CUDA)
+if(NOT LBM_OPENACC)
+    check_language(CUDA)
+endif()
 if(CMAKE_CUDA_COMPILER)
     # Target GPU is a T4 (compute capability 7.5) unless the user chooses another.
     if(NOT DEFINED CMAKE_CUDA_ARCHITECTURES)
@@ -114,6 +124,34 @@ if(CMAKE_CUDA_COMPILER)
     # GPU solver speed (MLUPS) for several channel sizes and block sizes.
     add_executable(benchmark_gpu apps/benchmark_gpu.cu)
     target_link_libraries(benchmark_gpu PRIVATE lbm_gpu)
+endif()
+
+# --- OpenACC solver, benchmark and test (only in the OpenACC build) ----------
+if(LBM_OPENACC)
+    # -acc turns the "#pragma acc" lines on, -Minfo=accel reports for every
+    # loop whether and how it was moved to the GPU. The same -acc and GPU
+    # option are needed when linking, so they are PUBLIC link options.
+    separate_arguments(LBM_ACC_GPU_LIST UNIX_COMMAND "${LBM_ACC_GPU}")
+    add_library(lbm_acc src/acc_solver.cpp)
+    target_link_libraries(lbm_acc PUBLIC lbm)
+    target_compile_options(lbm_acc PRIVATE -acc ${LBM_ACC_GPU_LIST} -Minfo=accel)
+    target_link_options(lbm_acc PUBLIC -acc ${LBM_ACC_GPU_LIST})
+
+    # The benchmark and the test hold the "#pragma acc data" region, so
+    # they are compiled with -acc too.
+    add_executable(benchmark_acc apps/benchmark_acc.cpp)
+    target_link_libraries(benchmark_acc PRIVATE lbm_acc)
+    target_compile_options(benchmark_acc PRIVATE -acc ${LBM_ACC_GPU_LIST} -Minfo=accel)
+
+    enable_testing()
+    add_executable(acc_tests tests/test_acc_solver.cpp)
+    target_link_libraries(acc_tests PRIVATE lbm_acc)
+    target_compile_options(acc_tests PRIVATE -acc ${LBM_ACC_GPU_LIST} -Minfo=accel)
+    add_test(NAME AccSolver.MatchesCpuChannelAfter2000Steps COMMAND acc_tests two_loops)
+    add_test(NAME AccSolver.FusedMatchesCpuChannelAfter2000Steps COMMAND acc_tests fused)
+
+    # Nothing below (GoogleTest, CPU and CUDA tests) is needed here.
+    return()
 endif()
 
 # --- Tests with GoogleTest ----------------------------------------------------
