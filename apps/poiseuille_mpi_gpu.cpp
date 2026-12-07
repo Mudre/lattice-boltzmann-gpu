@@ -6,6 +6,7 @@
 
 #include <mpi.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <vector>
@@ -50,7 +51,8 @@ int main(int argc, char** argv) {
         return EXIT_FAILURE;
     }
     const int ny = std::atoi(argv[1]);
-    const int gpus = lbm::select_gpu(rank);  // before any GPU memory is allocated
+    const int gpu_count = lbm::select_gpu(rank);  // before any GPU memory is allocated
+    const int gpus_used = std::min(size, gpu_count);  // more processes than GPUs share them
     const lbm::ChannelParams p = lbm::channel_params(ny);
     const lbm::Strip strip = lbm::make_strip(ny, comm);
 
@@ -106,7 +108,7 @@ int main(int argc, char** argv) {
         r.u_numerical = u_global;
         lbm::compare_with_exact(r, p);
 
-        std::printf("# ny=%d processes=%d gpus=%d steps=%ld converged=%s\n", r.ny, size, gpus,
+        std::printf("# ny=%d processes=%d gpus=%d steps=%ld converged=%s\n", r.ny, size, gpus_used,
                     r.steps, r.converged ? "yes" : "no");
         std::printf("# l2_error=%.6e\n", r.l2_error);
         std::printf("y,u_numerical,u_exact\n");
