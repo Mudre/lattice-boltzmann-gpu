@@ -1,0 +1,4 @@
+device,variant,nx,ny,processes,threads,mlups_median,mlups_min,mlups_max
+Apple M1,soa,1024,1024,1,1,5.25,5.00,5.38
+Apple M1,soa,1024,1024,2,1,10.40,9.97,10.52
+Apple M1,soa,1024,1024,4,1,18.03,16.96,19.67

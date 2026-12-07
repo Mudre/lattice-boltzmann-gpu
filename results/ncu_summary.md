@@ -88,12 +88,58 @@ so the busiest memory unit is always the DRAM.
 - The fused kernel reaches only about 26 % of the bandwidth (comparison.csv) because it
   is **limited by computation**, not because memory access is poor: Compute (SM)
   throughput is about 87 % for collide and fused in both layouts.
-- Which arithmetic unit is full is not in the three printed sections. A likely
-  candidate is the double-precision unit, which is small on the T4; this is not
-  measured yet and can be checked in the *Compute Workload Analysis* section of the
-  saved reports.
+- The full arithmetic unit is the **FP64 pipeline** (double precision), measured for
+  collide_kernel and fused_kernel, see the next section. The T4 has only a small FP64 unit.
 - SoA matters for streaming (0.65 ms vs 1.48 ms, coalesced vs scattered access),
   and hardly at all for the compute-bound kernels.
+
+## Which compute unit is full (collide_kernel and fused_kernel)
+
+Read from the saved report `ncu_collide_kernel_soa.ncu-rep` with
+`ncu --import <file> --page details --section ComputeWorkloadAnalysis` (notebook cell 22).
+The kernel name was given with the output; the layout SoA is inferred from
+SM Busy 86.80 %, which matches the SoA value of the SOL section (86.78 %, AoS: 86.62 %).
+
+| Metric (*Compute Workload Analysis*) | Value |
+|---|---|
+| Executed Ipc Active | 0.12 inst/cycle |
+| Executed Ipc Elapsed | 0.12 inst/cycle |
+| Issue Slots Busy | 2.94 % |
+| Issued Ipc Active | 0.12 inst/cycle |
+| SM Busy | 86.80 % |
+
+Nsight Compute's assessment (OPT): "FP64 is the highest-utilized pipeline (86.8%) ...
+The pipeline is over-utilized and likely a performance bottleneck." and "the overall
+pipeline utilization appears to be caused by frequent, low-latency instructions".
+
+- SM Busy 86.80 %: the busiest unit of the SM is 86.8 % busy, and Nsight names it: the FP64 pipeline.
+- Issue Slots Busy 2.94 %: the schedulers that hand out instructions are almost idle, because each double instruction keeps the small FP64 unit busy for many cycles.
+- Executed/Issued IPC 0.12: on average only 0.12 instructions finish per cycle, which is low for an SM; the FP64 unit cannot take more.
+- "Frequent, low-latency instructions": the limit comes from the large number of simple double operations (add, multiply, FMA), not from a few slow ones.
+
+### fused_kernel
+
+Same section and command, report of fused_kernel. The pasted output starts with the
+kernel line but does not say the layout: SM Busy 86.57 % lies between the SOL values of
+SoA (86.76 %) and AoS (86.45 %), so the layout is not known.
+
+| Metric (*Compute Workload Analysis*) | Value |
+|---|---|
+| Executed Ipc Active | 0.15 inst/cycle |
+| Executed Ipc Elapsed | 0.14 inst/cycle |
+| Issue Slots Busy | 3.62 % |
+| Issued Ipc Active | 0.15 inst/cycle |
+| SM Busy | 86.57 % |
+
+Nsight Compute's assessment (OPT): "FP64 is the highest-utilized pipeline (86.6%) ...
+likely a performance bottleneck", again "caused by frequent, low-latency instructions".
+
+- SM Busy 86.57 %: as in collide, the FP64 pipeline is the busiest unit and almost full.
+- Issue Slots Busy 3.62 %: slightly more than collide (2.94 %), because the fused kernel also does the streaming index work, but the schedulers are still almost idle.
+- Executed/Issued IPC 0.15 (elapsed 0.14): slightly more instructions per cycle than collide for the same reason; the FP64 unit still sets the pace.
+
+So the answer to "why does the fused kernel reach only about 26 % of the bandwidth" is,
+now measured: the T4 cannot compute double fast enough, and memory waits for the FP64 unit.
 
 The benchmark lines printed during the ncu runs were measured with the profiler
 attached; they are not added to gpu_tesla_t4.csv.
