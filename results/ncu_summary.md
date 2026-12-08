@@ -143,3 +143,40 @@ now measured: the T4 cannot compute double fast enough, and memory waits for the
 
 The benchmark lines printed during the ncu runs were measured with the profiler
 attached; they are not added to gpu_tesla_t4.csv.
+
+## fused_kernel in float (Step 20)
+
+Notebook cell 29: the same `ncu --set full -k regex:fused_kernel -c 1` run on the float build
+(`build-float`, SoA, 1024 x 1024, block 64), sections "GPU Speed Of Light Throughput" and
+"Compute Workload Analysis". Report: `ncu_fused_kernel_soa_float.ncu-rep` (stays in Colab,
+not copied to the Mac). The profiler again locked the SM clock at 585.06 MHz.
+
+| Metric | double (above; SOL values SoA) | float |
+|---|---|---|
+| Memory Throughput | 7.98 % | 83.75 % |
+| DRAM Throughput | | 83.75 % |
+| Compute (SM) Throughput | 86.76 % | 81.89 % |
+| L1/TEX Cache Throughput | | 36.40 % |
+| L2 Cache Throughput | | 27.83 % |
+| Duration | 7.04 ms | 346.27 us |
+| Executed Ipc Active | 0.15 inst/cycle | 3.30 inst/cycle |
+| Issue Slots Busy | 3.62 % | 81.89 % |
+| SM Busy | 86.57 % | 81.89 % |
+| Busiest pipeline (Nsight's OPT) | FP64, 86.6 % | ALU, 68.3 % |
+
+Nsight Compute's assessment: INF "utilizing greater than 80.0% of the available compute or
+memory performance ... Start by analyzing DRAM in the Memory Workload Analysis section", and
+OPT "ALU is the highest-utilized pipeline (68.3%) ... It executes integer and logic
+operations ... caused by frequent, low-latency instructions".
+
+- DRAM Throughput 83.75 %: the memory now does ten times more work than in double (7.98 %); the highest of all throughputs, so Nsight points to DRAM first.
+- Compute 81.89 % with FP64 gone: the busiest unit is now ALU (integer and logic), which does the index work of streaming (`idx`, `wrap`, the wall tests), not the physics.
+- Executed IPC 3.30 instead of 0.15 and Issue Slots Busy 81.89 % instead of 3.62 %: the schedulers are busy now; float instructions finish in one go instead of queueing for the small FP64 unit.
+
+Interpretation (not measured separately): under the profiler the SM runs at 585 MHz while
+the DRAM keeps its 4.88 GHz, so compute looks closer to its limit here than in a normal run.
+In the benchmark without profiler the fused kernel reaches 228.0 to 230.0 GB/s, 96 to 100 %
+of the copy-kernel ceiling (`gpu_float_tesla_t4.csv`): there memory is the limit.
+
+The benchmark lines printed during this ncu run were measured with the profiler attached;
+they are not added to gpu_float_tesla_t4.csv.

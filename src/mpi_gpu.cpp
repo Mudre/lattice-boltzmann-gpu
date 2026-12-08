@@ -32,8 +32,8 @@ void exchange_halos_gpu(GpuStrip& gpu, const Strip& strip, MPI_Comm comm) {
     const int top_own_row = strip.rows;
     const int lower_halo = 0;
     const int upper_halo = strip.rows + 1;
-    std::vector<double> send(count);
-    std::vector<double> receive(count);
+    std::vector<real> send(count);
+    std::vector<real> receive(count);
 
     // Same two MPI_Sendrecv calls as exchange_halos on the CPU (mpi_solver.cpp),
     // only the rows come from and go to the GPU. A row is copied only if a
@@ -44,8 +44,8 @@ void exchange_halos_gpu(GpuStrip& gpu, const Strip& strip, MPI_Comm comm) {
     if (strip.above != MPI_PROC_NULL) {
         gpu.download_row(top_own_row, send);
     }
-    MPI_Sendrecv(send.data(), count, MPI_DOUBLE, strip.above, 0,
-                 receive.data(), count, MPI_DOUBLE, strip.below, 0,
+    MPI_Sendrecv(send.data(), count, mpi_real, strip.above, 0,
+                 receive.data(), count, mpi_real, strip.below, 0,
                  comm, MPI_STATUS_IGNORE);
     if (strip.below != MPI_PROC_NULL) {
         gpu.upload_row(lower_halo, receive);
@@ -56,8 +56,8 @@ void exchange_halos_gpu(GpuStrip& gpu, const Strip& strip, MPI_Comm comm) {
     if (strip.below != MPI_PROC_NULL) {
         gpu.download_row(bottom_own_row, send);
     }
-    MPI_Sendrecv(send.data(), count, MPI_DOUBLE, strip.below, 1,
-                 receive.data(), count, MPI_DOUBLE, strip.above, 1,
+    MPI_Sendrecv(send.data(), count, mpi_real, strip.below, 1,
+                 receive.data(), count, mpi_real, strip.above, 1,
                  comm, MPI_STATUS_IGNORE);
     if (strip.above != MPI_PROC_NULL) {
         gpu.upload_row(upper_halo, receive);

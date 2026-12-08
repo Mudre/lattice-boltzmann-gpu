@@ -34,8 +34,7 @@ solver, for example, needs the same 18377 steps to converge and ends with the sa
 error, 6.953687e-04. A reference I trusted turned every later change into a comparison
 instead of a judgement call.
 
-The tests taught me something about themselves, too. My first MPI test passed
-suspiciously fast: an empty output compared as "no difference". Since then I break the
+My first MPI test passed suspiciously fast: an empty output compared as "no difference". Since then I break the
 code on purpose, for example by removing the halo exchange, and only trust a test after
 I have seen it fail.
 
@@ -51,14 +50,12 @@ copy kernel.
 function, so switching the memory layout later touched nothing else. A single core
 uses 2.2 % of the measured bandwidth.
 
-**OpenMP: 19.52 MLUPS** with 8 threads, from 2 changed lines: the cheapest speedup in
-the whole project.
+**OpenMP: 19.52 MLUPS** with 8 threads, from 2 changed lines: the cheapest speedup of all.
 
 **CUDA, two kernels: 331.1 MLUPS.** One thread per cell, a collision kernel and a
 streaming kernel per time step. Blocks are 32 threads wide along x, so the threads of
 a warp read neighbouring addresses. The block size hardly matters: between 316.4 and
-324.1 MLUPS at 4096 x 4096. The fused kernel later preferred 256 threads (420.1 against
-413.6 MLUPS), but the margins are so small that I kept 64 as the default.
+324.1 MLUPS at 4096 x 4096.
 
 **CUDA, fused: 422.3 MLUPS.** One kernel pulls the nine values from the neighbours,
 collides them in registers and writes them once, so it moves 144 bytes per cell update
@@ -79,8 +76,8 @@ into strips of rows, one per process, and after every collision neighbouring pro
 copy their boundary rows into each other's halo rows with `MPI_Sendrecv`. I built this
 on the CPU first, where it is easier to debug: four processes on the M1 reach
 18.03 MLUPS, against 5.25 with one. On Kaggle the exchange has to go through host memory,
-because the MPI there is not CUDA-aware and the two T4s have no peer access. Even so,
-it takes only 2.6 % of a time step.
+because the MPI there is not CUDA-aware and the two T4s have no peer access. It still takes
+only 2.6 % of a time step.
 
 On a 1024 x 1024 channel the speedup drops to 1.72 and the exchange takes 13.1 % of each
 step: the work of each GPU shrinks with the area of its strip, the exchange only with the
@@ -94,9 +91,8 @@ length of a row. Weak scaling, with 4096 x 4096 cells per GPU, keeps an efficien
 To place these numbers, I counted the floating-point operations in the source: 368 per
 cell update, all of them in the collision (streaming only moves values). That gives an
 arithmetic intensity of 1.28 operations per byte for two passes and 2.56 for the fused
-kernel. The count is approximate in both directions: the compiler can drop
-multiplications by zero and one, while a double-precision division costs several
-instructions.
+kernel. The count is approximate: the compiler drops some multiplications, and a
+division costs several instructions.
 
 ![Roofline for the M1 and the T4](images/roofline.png)
 
@@ -129,22 +125,30 @@ small double-precision unit. So the fused kernel reaches only 26.5 % of the band
 not because its memory access is poor, but because it cannot compute any faster in
 double precision.
 
-One more trap on the way: Nsight Compute locks the clock at 585 MHz while it measures.
-Collide and stream together took 7.67 ms under the profiler, while a whole time step in
-the benchmark took 3.17 ms. The profiler is for finding the limiting unit; the benchmark
-is for speed.
+The test is to take FP64 away. In a float build the collision and fused kernels contain
+no FP64 instruction at all, against 276 in double. Measured in the same session, the fused
+kernel jumps from 420.9 to 3060.7 MLUPS and uses 96.0 % of the bandwidth, and Nsight
+Compute now names DRAM as the busiest part. The price is accuracy: every value stays
+close to its weight while the force changes it by about a millionth per step, and float
+keeps only seven digits. From ny = 64 on, the error grows instead of falling; at ny = 128
+it is 3.047492e-03 against 4.374907e-05 in double.
+
+![double vs float on the T4](images/precision.png)
+
+One more trap: Nsight Compute locks the clock at 585 MHz. Collide and stream took
+7.67 ms under the profiler, a whole benchmark step 3.17 ms. The profiler finds the
+limiting unit; the benchmark measures speed.
 
 ## What would come next
 
-- **float instead of double.** On the T4 this should move the limit back to memory, and
-  the Poiseuille test is ready to tell whether the accuracy survives.
+- **float that stays accurate.** Storing f_i - w_i instead of f_i would spend the seven
+  digits on the small deviations instead of on the large constant part.
 - **Fewer divisions.** The collision has 12 divisions per cell update, 9 of them by the
   same relaxation time: one reciprocal and multiplications would do.
 - **A better halo exchange.** CUDA-aware MPI would skip the copies through the host, and
   the interior rows could be computed while the boundary rows travel. I would also like
-  to know how much of the exchange in the weak-scaling run is copying and how much is
-  waiting for the other GPU: 2.017 ms per step there, against 0.528 ms in the
-  strong-scaling run with rows of the same length.
+  to split the 2.017 ms exchange of the weak-scaling run (0.528 ms in strong scaling,
+  same row length) into copying and waiting.
 
 ## The code
 

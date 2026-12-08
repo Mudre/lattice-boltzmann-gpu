@@ -16,7 +16,7 @@ namespace acc {
 // f, nx and ny are plain local copies, because the GPU cannot reach into
 // the grid object (or its std::vector), which lives in CPU memory.
 void collide(Grid& grid, double tau, double fx, double fy) {
-    double* f = grid.f.data();
+    real* f = grid.f.data();
     const std::size_t n = grid.f.size();
     const int nx = grid.nx;
     const int ny = grid.ny;
@@ -25,7 +25,7 @@ void collide(Grid& grid, double tau, double fx, double fy) {
         for (int x = 0; x < nx; ++x) {
             // Copy the 9 values of this cell into a small local array,
             // so collide_cell works the same for the SoA and AoS layout.
-            double f_cell[Q];
+            real f_cell[Q];
             for (int i = 0; i < Q; ++i) {
                 f_cell[i] = f[idx(i, x, y, nx, ny)];
             }
@@ -40,15 +40,15 @@ void collide(Grid& grid, double tau, double fx, double fy) {
 // Same loops as in collide. Each cell only reads f and only writes
 // its own slots in f_new, so the threads never get in each other's way.
 void stream(Grid& grid, bool walls) {
-    double* f = grid.f.data();
-    double* f_new = grid.f_new.data();
+    real* f = grid.f.data();
+    real* f_new = grid.f_new.data();
     const std::size_t n = grid.f.size();
     const int nx = grid.nx;
     const int ny = grid.ny;
 #pragma acc parallel loop collapse(2) present(f[0:n], f_new[0:n])
     for (int y = 0; y < ny; ++y) {
         for (int x = 0; x < nx; ++x) {
-            double f_cell[Q];
+            real f_cell[Q];
             pull_cell(f, x, y, nx, ny, walls, f_cell);
             for (int i = 0; i < Q; ++i) {
                 f_new[idx(i, x, y, nx, ny)] = f_cell[i];
@@ -68,15 +68,15 @@ void stream(Grid& grid, bool walls) {
 // Order per step: streaming first, then collision, so the values left in
 // grid.f afterwards are post-collision values.
 void fused_step(Grid& grid, double tau, double fx, double fy, bool walls) {
-    double* f = grid.f.data();
-    double* f_new = grid.f_new.data();
+    real* f = grid.f.data();
+    real* f_new = grid.f_new.data();
     const std::size_t n = grid.f.size();
     const int nx = grid.nx;
     const int ny = grid.ny;
 #pragma acc parallel loop collapse(2) present(f[0:n], f_new[0:n])
     for (int y = 0; y < ny; ++y) {
         for (int x = 0; x < nx; ++x) {
-            double f_cell[Q];
+            real f_cell[Q];
             pull_cell(f, x, y, nx, ny, walls, f_cell);
             collide_cell(f_cell, tau, fx, fy);
             for (int i = 0; i < Q; ++i) {

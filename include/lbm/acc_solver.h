@@ -9,8 +9,8 @@ namespace acc {
 // on the GPU when compiled with nvc++ -acc. Both functions expect grid.f and
 // grid.f_new to be on the GPU already, inside an acc data region of the
 // caller:
-//   double* f = grid.f.data();
-//   double* f_new = grid.f_new.data();
+//   real* f = grid.f.data();
+//   real* f_new = grid.f_new.data();
 //   #pragma acc data copy(f[0:n], f_new[0:n])
 //   { ... time steps ... }
 // Without -acc (e.g. g++) the directives are ignored and the code runs on

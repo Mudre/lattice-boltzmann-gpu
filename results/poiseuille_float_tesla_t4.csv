@@ -1,0 +1,5 @@
+device,platform,precision,ny,steps,l2_error
+Tesla T4,Colab,float,16,5000,2.813658e-03
+Tesla T4,Colab,float,32,12000,8.767705e-04
+Tesla T4,Colab,float,64,39000,1.002945e-03
+Tesla T4,Colab,float,128,128000,3.047492e-03

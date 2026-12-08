@@ -14,6 +14,17 @@
 
 namespace lbm {
 
+// The type of every distribution value f_i and of everything computed from
+// it in the collision. double by default; float when LBM_FLOAT is defined
+// (CMake option LBM_FLOAT=ON, built in its own folder build-float).
+// float halves the bytes per value and runs on the fast float units of the
+// GPU, but keeps only about 7 significant digits instead of about 16.
+#ifdef LBM_FLOAT
+using real = float;
+#else
+using real = double;
+#endif
+
 // Number of discrete velocities in D2Q9.
 // A plain constexpr *scalar* like this may be used directly in device code.
 constexpr int Q = 9;
@@ -47,10 +58,13 @@ LBM_HD inline int cy(int i) {
 }
 
 // Weight of direction i: 4/9 for rest, 1/9 for the axes, 1/36 for diagonals.
-LBM_HD inline double w(int i) {
-    constexpr double table[Q] = {4.0 / 9.0,
-                                 1.0 / 9.0,  1.0 / 9.0,  1.0 / 9.0,  1.0 / 9.0,
-                                 1.0 / 36.0, 1.0 / 36.0, 1.0 / 36.0, 1.0 / 36.0};
+// The fractions are computed in double and then rounded once to real.
+LBM_HD inline real w(int i) {
+    constexpr real table[Q] = {real(4.0 / 9.0),
+                               real(1.0 / 9.0),  real(1.0 / 9.0),
+                               real(1.0 / 9.0),  real(1.0 / 9.0),
+                               real(1.0 / 36.0), real(1.0 / 36.0),
+                               real(1.0 / 36.0), real(1.0 / 36.0)};
     return table[i];
 }
 

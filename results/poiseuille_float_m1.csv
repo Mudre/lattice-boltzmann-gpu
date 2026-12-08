@@ -1,0 +1,5 @@
+device,precision,ny,steps,l2_error
+Apple M1,float,16,4000,2.833915e-03
+Apple M1,float,32,11000,8.948995e-04
+Apple M1,float,64,37000,1.023619e-03
+Apple M1,float,128,133000,3.047623e-03

@@ -9,7 +9,8 @@ validated against the exact channel flow and measured against the measured memor
 - **1.94x speedup** on two Tesla T4 (4096 x 4096, 97 % efficiency); the halo exchange
   through the CPU takes 2.6 % of a time step.
 - **86.8 %**: how busy the FP64 pipeline of the T4 is in the collision kernel. On this GPU
-  the solver is limited by double-precision arithmetic, not by memory bandwidth.
+  the solver is limited by double-precision arithmetic, not by memory bandwidth; in float
+  the fused kernel reaches 3060.7 MLUPS and 96.0 % of the bandwidth, but loses accuracy.
 
 Blog post: [What is my GPU waiting for?](https://mudre.github.io/lattice-boltzmann-gpu/)
 
@@ -20,6 +21,7 @@ Blog post: [What is my GPU waiting for?](https://mudre.github.io/lattice-boltzma
 - [GPU details: two kernels vs fused, SoA vs AoS, block size](#gpu-details)
 - [Nsight Compute](#nsight-compute)
 - [Roofline](#roofline)
+- [double vs float](#double-vs-float)
 - [MPI](#mpi)
 - [How we measure](#how-we-measure)
 - [Reproduce](#reproduce)
@@ -53,7 +55,9 @@ The other versions are checked against the CPU solver (`results/gpu_verification
 
 ## Programming models compared
 
-All at 1024 x 1024, SoA layout, double precision (`results/comparison.csv`).
+All at 1024 x 1024, SoA layout, double precision (`results/comparison.csv`). The float
+build is compared separately in [double vs float](#double-vs-float), because it trades
+accuracy for speed.
 "% of bandwidth" divides the bytes the solver moves (model: 288 bytes per cell update
 for two passes over the data, 144 for the fused kernel) by the measured bandwidth of the
 device: 58.0 GB/s on the Apple M1 (STREAM triad) and 229.5 GB/s on the Tesla T4
@@ -153,6 +157,51 @@ double-precision roof, so the roof above them is FP64 arithmetic, not memory, wh
 matches the busy FP64 pipeline in Nsight Compute. The Apple M1 point lies far below its
 bandwidth line, so the CPU code leaves most of the M1's memory bandwidth unused.
 
+## double vs float
+
+The same solver, built with `-DLBM_FLOAT=ON` (in `build-float`): every distribution value
+is a `float` (4 bytes) instead of a `double` (8 bytes). The type `lbm::real` in
+`include/lbm/lattice.h` switches it in one place; the default build stays double.
+
+![double vs float](results/precision.png)
+
+Speed on the Tesla T4, double and float measured in the same Colab session, block 64
+(`results/gpu_float_tesla_t4.csv`; MLUPS median, % of the 229.5 GB/s copy-kernel ceiling,
+with 288 / 144 bytes per cell update in double and 144 / 72 in float):
+
+| Variant | Channel | double | float | Speedup |
+|---|---|---|---|---|
+| two kernels | 1024 x 1024 | 330.2 (41.4 %) | 1531.2 (96.1 %) | 4.64x |
+| fused | 1024 x 1024 | 420.9 (26.4 %) | 3060.7 (96.0 %) | 7.27x |
+| two kernels | 4096 x 4096 | 314.2 (39.4 %) | 1537.9 (96.5 %) | 4.89x |
+| fused | 4096 x 4096 | 393.8 (24.7 %) | 3166.8 (99.4 %) | 8.04x |
+
+- **Why it is faster:** collide and fused contain 276 FP64 instructions each in double and
+  0 in float (`results/fp64_instructions_sm75.csv`, counted with `cuobjdump -sass`). Without
+  the small FP64 unit as the limit, memory is the limit again: Nsight Compute shows the
+  float fused kernel at 83.75 % DRAM throughput, and its busiest pipeline is now the
+  integer ALU (68.3 %), which computes the addresses for streaming
+  (`results/ncu_summary.md`).
+
+Accuracy, relative L2 error of the Poiseuille flow (double: `results/poiseuille_convergence.csv`,
+float: `results/poiseuille_float_tesla_t4.csv`):
+
+| ny | 16 | 32 | 64 | 128 |
+|---|---|---|---|---|
+| double | 2.781390e-03 | 6.953687e-04 | 1.739101e-04 | 4.374907e-05 |
+| float (T4) | 2.813658e-03 | 8.767705e-04 | 1.002945e-03 | 3.047492e-03 |
+
+- **Why it is less accurate:** every f_i stays close to its weight w_i (between 1/36 and
+  4/9), while the force changes it by about 1e-6 per step at ny = 128. float keeps about 7
+  significant digits, so much of that change is rounded away. From ny = 64 on, the error
+  grows instead of falling: at ny = 128 it is about 70 times the double error.
+- **Stop rule:** in float the change of u from one step to the next never falls below about
+  1.5e-8 to 3e-8 (rounding noise, measured on the M1), so float compares u only every
+  1000 steps and divides the change by 1000 (`channel_params` in `src/poiseuille.cpp`).
+
+float is about 7 to 8 times faster for the fused kernel, but in this form only good enough
+for coarse grids.
+
 ## MPI
 
 The channel is cut into strips of rows, one per process. After every collision, each
@@ -214,6 +263,12 @@ scripts/bench_cpu.sh                              # serial + OpenMP, STREAM band
 scripts/bench_mpi_cpu.sh                          # MPI on the CPU
 python3 scripts/plot_comparison.py                # comparison.csv / .png
 python3 scripts/plot_roofline.py                  # roofline.png
+python3 scripts/plot_precision.py                 # precision.csv / .png
+
+# float build in its own folder (GoogleTest tests are not built there)
+cmake -S . -B build-float -DLBM_FLOAT=ON -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=g++-16
+cmake --build build-float -j
+./build-float/poiseuille 128 | head -2
 ```
 
 Without CUDA the GPU parts are skipped and everything else still builds.
@@ -226,6 +281,8 @@ Without CUDA the GPU parts are skipped and everything else still builds.
   blocks the GPU performance counters.
 - **Kaggle:** import the same notebook (File -> Import Notebook -> GitHub) and choose the
   accelerator "GPU T4 x2" for the MPI runs on two GPUs (sections 22 to 25).
+- **float run:** sections 26 to 29 build `build-float`, count the FP64 instructions, run the
+  Poiseuille flow and both benchmarks; section 29 (Nsight Compute) needs Colab.
 
 ## Conclusion
 
@@ -234,13 +291,14 @@ the CPU solver, and the CPU solver converges to the exact channel flow with seco
 On one Tesla T4 the fused kernel is the fastest single-GPU version, and OpenACC reaches
 the speed of hand-written CUDA with far fewer changed lines. The fused kernel uses only
 26.5 % of the bandwidth because the T4 is limited by its FP64 unit, not by memory.
+In float the same kernel runs 7 to 8 times faster at 96 to 99 % of the bandwidth, but its
+error stops falling with finer grids.
 With MPI, two T4 run a large channel almost twice as fast; on small channels the halo
 exchange through the CPU costs a larger share of each step.
 
 ## Next ideas
 
-- **float instead of double:** the T4 is limited by its small FP64 unit, so single
-  precision should move the limit back to memory (not measured yet; it needs a check of
-  the accuracy too).
+- **Accurate float:** store f_i - w_i instead of f_i, so float spends its 7 digits on the
+  small deviations instead of on the large constant part (not measured yet).
 - **CUDA-aware MPI:** `MPI_Sendrecv` directly on GPU memory, without the copies through the
   CPU, on a system whose MPI and GPUs support it.

@@ -1,0 +1,13 @@
+gpu,variant,layout,n,block,mlups_median,mlups_min,mlups_max,gbps,percent,precision
+Tesla T4,two_kernels,soa,1024,64,1531.2,1522.5,1564.9,220.5,96.1,float
+Tesla T4,fused,soa,1024,64,3060.7,3044.3,3070.4,220.4,96.0,float
+Tesla T4,two_kernels,soa,2048,64,1561.0,1558.5,1561.7,224.8,97.9,float
+Tesla T4,fused,soa,2048,64,3194.0,3184.5,3214.2,230.0,100.2,float
+Tesla T4,two_kernels,soa,4096,64,1537.9,1536.6,1538.9,221.5,96.5,float
+Tesla T4,fused,soa,4096,64,3166.8,3137.4,3169.1,228.0,99.4,float
+Tesla T4,two_kernels,soa,1024,64,330.2,328.6,332.1,95.1,41.4,double
+Tesla T4,fused,soa,1024,64,420.9,417.2,424.0,60.6,26.4,double
+Tesla T4,two_kernels,soa,2048,64,329.2,328.0,330.1,94.8,41.3,double
+Tesla T4,fused,soa,2048,64,421.8,420.7,424.9,60.7,26.5,double
+Tesla T4,two_kernels,soa,4096,64,314.2,307.6,320.0,90.5,39.4,double
+Tesla T4,fused,soa,4096,64,393.8,390.1,398.1,56.7,24.7,double

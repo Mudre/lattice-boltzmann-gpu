@@ -14,14 +14,14 @@ namespace lbm {
 struct Grid {
     int nx;
     int ny;
-    std::vector<double> f;
-    std::vector<double> f_new;
+    std::vector<real> f;
+    std::vector<real> f_new;
 
     Grid(int nx_, int ny_)
         : nx(nx_),
           ny(ny_),
           f(static_cast<std::size_t>(Q) * nx_ * ny_, 0.0),
-          f_new(static_cast<std::size_t>(Q) * nx_ * ny_, 0.0) {}
+          f_new(static_cast<std::size_t>(Q) * nx_ * ny_, real(0)) {}
 };
 
 }  // namespace lbm

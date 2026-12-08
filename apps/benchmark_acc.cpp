@@ -78,8 +78,8 @@ std::vector<double> measure(int n, bool fused) {
     // come back once at the end. The timed steps contain no copies between
     // CPU and GPU. Each acc parallel loop waits until the GPU is done, so
     // the CPU clock measures the GPU work.
-    double* f = grid.f.data();
-    double* f_new = grid.f_new.data();
+    real* f = grid.f.data();
+    real* f_new = grid.f_new.data();
     const std::size_t size = grid.f.size();
 #pragma acc data copy(f[0:size], f_new[0:size])
     {
