@@ -1,0 +1,9 @@
+build,kernel,fp64_instructions
+double,collide_kernel,276
+double,stream_kernel,0
+double,fused_kernel,276
+double,total_mass_kernel,2
+float,collide_kernel,0
+float,stream_kernel,0
+float,fused_kernel,0
+float,total_mass_kernel,2
